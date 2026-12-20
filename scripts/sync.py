@@ -7,23 +7,23 @@ Usage: python scripts/sync.py
 """
 
 import datetime
-import glob
 import json
 import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import yaml
 
 sys.path.insert(0, os.path.dirname(__file__))
-from common import check_folder, first_sentence, folder_hash, license_name  # noqa: E402
+from common import SKIP, check_folder, check_library, check_license, first_sentence, folder_hash  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SKILLS = os.path.join(ROOT, "skills")
 CACHE = os.path.join(ROOT, ".cache", "repos")
 LOCK = os.path.join(ROOT, "skills.lock.json")
-IGNORE = shutil.ignore_patterns(".git", "__pycache__", "node_modules", ".DS_Store")
+IGNORE = shutil.ignore_patterns(*SKIP)
 
 
 def git(args, cwd=None):
@@ -45,23 +45,10 @@ def fetch_repo(repo, ref):
     return dest, git(["rev-parse", "HEAD"], cwd=dest), git(["log", "-1", "--format=%cs"], cwd=dest)
 
 
-def repo_license(repo_dir):
-    for pattern in ("LICENSE*", "LICENCE*", "COPYING*"):
-        hits = sorted(glob.glob(os.path.join(repo_dir, pattern)))
-        if hits:
-            return hits[0]
-    return None
-
-
-def folder_license(folder):
-    hits = sorted(glob.glob(os.path.join(folder, "LICEN[SC]E*")))
-    return hits[0] if hits else None
-
-
 def main():
     with open(os.path.join(ROOT, "sources.yaml")) as fh:
         sources = yaml.safe_load(fh)["skills"]
-    lock = json.load(open(LOCK)) if os.path.exists(LOCK) else {}
+    lock = json.loads(Path(LOCK).read_text(encoding="utf-8")) if os.path.exists(LOCK) else {}
     today = datetime.date.today().isoformat()
 
     repos = {}
@@ -99,26 +86,27 @@ def main():
                 new_lock[name] = lock[name]
             continue
 
-        check = check_folder(src)
-        digest = folder_hash(src)
         old = lock.get(name)
+        try:
+            lic, inherited = check_license(src, repo_dir)
+            if old and old.get("license") != lic:
+                raise ValueError("license changed; review the new terms before updating")
+            check = check_folder(src)
+        except (OSError, ValueError) as exc:
+            check = {"errors": [f"License check: {exc}"], "warnings": []}
         if check["errors"]:
             status = "blocked"  # keep the previous copy, if any
             if old:
                 new_lock[name] = old
         else:
+            digest = folder_hash(src, inherited)
             status = "new" if not old else ("unchanged" if old.get("hash") == digest else "updated")
             if status != "unchanged" or not os.path.isdir(dest):
                 if os.path.isdir(dest):
                     shutil.rmtree(dest)
                 shutil.copytree(src, dest, ignore=IGNORE)
-            lic_path = folder_license(dest)
-            if not lic_path:
-                up = repo_license(repo_dir)
-                if up:
-                    shutil.copy(up, os.path.join(dest, "LICENSE"))
-                    lic_path = os.path.join(dest, "LICENSE")
-            lic = license_name(open(lic_path, errors="replace").read()) if lic_path else "none found"
+                for filename, path in inherited.items():
+                    shutil.copy(path, os.path.join(dest, filename))
             new_lock[name] = {
                 "repo": repo, "path": s["path"], "ref": ref, "commit": commit,
                 "commit_date": commit_date, "hash": digest, "license": lic,
@@ -138,6 +126,7 @@ def main():
     with open(LOCK, "w") as fh:
         json.dump(new_lock, fh, indent=2, sort_keys=True)
         fh.write("\n")
+    check_library(ROOT)
     write_catalog(sources, new_lock)
     write_report(rows, removed, today)
 
@@ -151,7 +140,7 @@ def skill_meta(name):
     path = os.path.join(SKILLS, name, "SKILL.md")
     if not os.path.exists(path):
         return {}
-    return parse_frontmatter(open(path, encoding="utf-8", errors="replace").read()) or {}
+    return parse_frontmatter(Path(path).read_text(encoding="utf-8", errors="replace")) or {}
 
 
 def write_catalog(sources, lock):
@@ -171,7 +160,7 @@ def write_catalog(sources, lock):
             info, meta = lock[name], skill_meta(name)
             desc = first_sentence(meta.get("description", ""), 220).replace("|", "\\|")
             if info.get("source") == "local":
-                src, lic, date = "this repo", "—", "—"
+                src, lic, date = "this repo", "MIT", "—"
             else:
                 src = f"[{info['repo']}](https://github.com/{info['repo']}/tree/{info['commit']}/{info['path']})"
                 lic, date = info.get("license", ""), info.get("commit_date", "")
@@ -194,7 +183,7 @@ def write_report(rows, removed, today):
     summary = ", ".join(f"{v} {k}" for k, v in counts.items() if v)
     lines += [f"**Summary:** {summary}" + (f", {len(removed)} removed" if removed else "") + ".", ""]
     if counts["blocked"]:
-        lines += ["> **Blocked skills were not updated.** Their upstream copy failed a safety or format check; "
+        lines += ["> **Blocked skills were not updated.** Their upstream copy failed a license, safety or format check; "
                   "the previous version (if any) is kept. Read the reasons below before adding them back.", ""]
     lines += ["Review each changed skill's diff in this pull request before merging. "
               "Pay most attention to new or changed scripts.", ""]

@@ -4,7 +4,7 @@ A personal library of AI-assistant skills (SKILL.md folders) that stays up to da
 
 - **Your skills, current:** every week, each skill in `sources.yaml` is copied from its upstream repo. Changes arrive as a pull request with a safety report, so nothing changes until you merge it.
 - **New skills, found for you:** every week, a search across curated lists, a watchlist of publishers and GitHub itself scores new skills against your topics and posts the best as an issue.
-- **Download any time:** every merge publishes a release with each skill packaged as a `.skill` file, plus one zip of everything.
+- **Download any time:** changes to `skills/` on `main` trigger a checked release with individual `.skill` files and one combined ZIP.
 
 See [CATALOG.md](CATALOG.md) for what is in the library now.
 
@@ -14,7 +14,7 @@ Open the repo's **Releases** page and take the latest release:
 
 - **Claude (web or desktop):** download a `.skill` file and upload it on the Plugins page (**Add › Upload plugin**).
 - **Claude Code:** unzip `all-skills.zip` into `~/.claude/skills/`.
-- **Codex:** unzip `all-skills.zip` into `~/.agents/skills/`.
+- **Codex:** extract the archive into a temporary folder. Review the scripts and copy the skill folders you want into `~/.agents/skills/` for personal use or `.agents/skills/` for a project. Check for existing folders with the same names first.
 
 The `skill-finder` skill carries the catalog inside it. Once it's added, ask Claude "which skill should I use for …?"
 
@@ -77,22 +77,34 @@ The slower checks (copies, Hacker News, Reddit) run only for the 50 front-runner
 
 **Flags** point out what to check by hand: possible lookalike repos, same name as a skill you already have, scripts to read, archived repos.
 
-These signals measure how much people use and endorse a skill, not whether it helps your own work; only trying it shows that. When you add a skill, the sync runs the full safety scan on **every file** before it reaches your pull request:
+These scores estimate popularity and fit. Try a skill on a familiar task before relying on it. When you add a skill, sync checks supported text and code files for patterns that need review.
 
 - **Blocks the update:** piping downloads into a shell, decoding hidden code, reading SSH or cloud credentials, prompt-injection phrases.
 - **Reports for your review:** network requests, running other programs, reading environment variables.
 
-## Set up (once)
+## Licensing and redistribution
 
-1. Create a **private** GitHub repo and push this folder to it. Private avoids any question about redistributing other people's skills, since some are licensed for non-commercial use only.
-2. In the repo's **Settings › Actions › General**, under "Workflow permissions", select **Read and write permissions** and tick **Allow GitHub Actions to create and approve pull requests**.
-3. Open the **Actions** tab, enable workflows if asked, and run **Sync skills**, **Release skills** and **Discover skills** once by hand. After that they run every Monday.
-4. Recommended: create a fine-grained personal access token (free) with read-only access to public repositories. Save it as a repository secret named `SKILLS_SEARCH_TOKEN` (**Settings › Secrets and variables › Actions**). It turns on the SKILL.md code search and the copy counts.
+The [MIT license](LICENSE) covers the library's original code, documentation and local `skill-finder` skill. Each third-party skill keeps its own license and attribution. See the [catalog](CATALOG.md) and the license files inside each folder. Retain these notices when redistributing copies.
+
+Discovery lists candidates for review. Only skills accepted by sync and merged into `main` are packaged. The automated policy accepts the reviewed MIT and Apache-2.0 texts. It compares the full terms after whitespace normalization and allows the MIT copyright year and holder to vary. Other licenses can allow sharing but need a separate review here.
+
+Sync checks the skill and its upstream parent directories on each run. It copies inherited license and notice files, and includes them in the content hash. Missing, ambiguous, unrecognized or conflicting terms block an update, as does a change of license type. The last accepted copy stays in place. Check `reports/sync-report.md` for the reason and review the source at the pinned revision before changing the policy. Check individual files for additional rights or restrictions that automated checks may miss.
+
+Pull requests and pushes to `main` run the license checks. The release build independently checks the packaged files against `skills.lock.json` before writing archives. To check locally without updating the library or writing packages, run `python3 scripts/build_release.py --check` with PyYAML installed.
+
+## Set up a copy
+
+1. Fork this repository or push a copy to GitHub. In a public repository, the discovery topics, issues and workflow logs are public.
+2. In **Settings › Actions › General**, enable **Allow GitHub Actions to create and approve pull requests** so sync can propose changes. The workflows declare the permissions they need. The default token permissions can stay read-only.
+3. Enable workflows in **Actions**. Sync and discovery run on Mondays. You can run any workflow manually.
+4. Optionally, store a fine-grained personal access token with read-only access to public repositories as an Actions secret named `SKILLS_SEARCH_TOKEN`. It enables code search and copy counts.
 
 ## Run it locally
 
 ```bash
 pip install pyyaml
+python scripts/build_release.py --check  # verify licenses and locked contents
+python -m unittest discover -s tests     # run offline checks
 python scripts/sync.py            # update skills/, CATALOG.md, skills.lock.json
 python scripts/build_release.py   # package into dist/
 GITHUB_TOKEN=... python scripts/discover.py   # write reports/candidates.md

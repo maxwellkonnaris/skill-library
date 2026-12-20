@@ -1,8 +1,10 @@
 """Shared checks used by sync.py and discover.py."""
 
 import hashlib
+import json
 import os
 import re
+from pathlib import Path
 
 import yaml
 
@@ -130,37 +132,114 @@ def check_folder(folder):
     return result
 
 
-def folder_hash(folder):
-    """Content hash of a folder, to tell whether an upstream skill changed."""
+SKIP = {".git", "__pycache__", "node_modules", ".DS_Store"}
+
+
+def folder_hash(folder, extra=None):
+    """Hash the files to be shipped, including inherited license notices."""
+    folder = Path(folder)
+    files = dict(extra or {})
+    for parent, dirs, names in os.walk(folder):
+        dirs[:] = [d for d in dirs if d not in SKIP]
+        for name in names:
+            if name not in SKIP:
+                path = Path(parent) / name
+                files[path.relative_to(folder).as_posix()] = path
     h = hashlib.sha256()
-    for dirpath, dirnames, filenames in sorted(os.walk(folder)):
-        dirnames[:] = sorted(d for d in dirnames if d not in {".git", "__pycache__"})
-        for fname in sorted(filenames):
-            path = os.path.join(dirpath, fname)
-            h.update(os.path.relpath(path, folder).encode())
-            with open(path, "rb") as fh:
-                h.update(fh.read())
-    return h.hexdigest()[:16]
+    for name, path in sorted(files.items()):
+        h.update(name.encode() + b"\0")
+        h.update(hashlib.sha256(path.read_bytes()).digest())
+    return h.hexdigest()
 
 
 def license_name(text):
-    """Short name for a license file's text."""
-    head = text[:2000].lower()
-    checks = [
-        ("attribution-noncommercial", "CC BY-NC 4.0"),
-        ("creative commons attribution 4.0", "CC BY 4.0"),
-        ("apache license", "Apache-2.0"),
-        ("mit license", "MIT"),
-        ("permission is hereby granted, free of charge", "MIT"),
-        ("bsd 3-clause", "BSD-3-Clause"),
-        ("bsd 2-clause", "BSD-2-Clause"),
-        ("gnu general public license", "GPL"),
-        ("mozilla public license", "MPL-2.0"),
-    ]
-    for needle, label in checks:
-        if needle in head:
-            return label
-    return "see LICENSE"
+    """Match complete reviewed terms with whitespace normalized, never just the title."""
+    def fingerprint(s):
+        return hashlib.sha256(" ".join(s.split()).encode()).hexdigest()
+
+    mit = re.fullmatch(r"MIT License\s+Copyright \(c\) [0-9]{4} [^\r\n]+\s+(Permission is hereby .*)",
+                       text.strip(), re.DOTALL)
+    if mit and fingerprint(mit[1]) == "fe2a9817987f862eaced948f0468c7f51d2fedfc48c5c505b246a49a3870e9a5":
+        return "MIT"
+    if fingerprint(text) == "0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645":
+        return "Apache-2.0"
+    raise ValueError("unrecognized or modified license terms; review before redistribution")
+
+
+_TERMS = re.compile(r"^(licen[cs]es?|copying|notice|copyright|third[-_]party)(?:$|[._-])", re.I)
+
+
+def check_license(folder, upstream=None):
+    """Return the license ID and notices to inherit from the upstream directory tree."""
+    folder = Path(folder).absolute()
+    root = Path(upstream).absolute() if upstream else folder
+    if not folder.is_relative_to(root) or ".." in folder.parts:
+        raise ValueError("skill path outside upstream repository")
+    terms = []
+    current = folder
+    while current != root:
+        if current.is_symlink():
+            raise ValueError("symlink in upstream path")
+        current = current.parent
+        terms.extend(p for p in current.iterdir() if _TERMS.match(p.name))
+    if root.is_symlink() or not folder.is_dir():
+        raise ValueError("missing or linked skill directory")
+    for parent, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d not in SKIP]
+        for name in dirs + files:
+            path = Path(parent) / name
+            if path.is_symlink():
+                raise ValueError(f"symlink requires review: {name}")
+            if _TERMS.match(name):
+                terms.append(path)
+
+    found = {}
+    for path in terms:
+        kind = _TERMS.match(path.name)[1].lower()
+        if kind in {"license", "licence", "copying"}:
+            kind = "license"
+        if (kind not in {"license", "notice"} or kind in found or path.is_symlink()
+                or not path.is_file() or path.parent not in (folder, *folder.parents)):
+            raise ValueError(f"additional or ambiguous terms require review: {path.name}")
+        found[kind] = path
+    if "license" not in found:
+        raise ValueError("missing license")
+    spdx = license_name(found["license"].read_text(encoding="utf-8"))
+    header = parse_frontmatter((folder / "SKILL.md").read_text(encoding="utf-8"))
+    if not header:
+        raise ValueError("invalid SKILL.md header")
+    declared = header.get("license")
+    if declared is not None and str(declared).lower() not in {spdx.lower(), spdx.lower() + " license"}:
+        raise ValueError(f"SKILL.md license conflicts with {spdx}")
+    inherited = {key.upper(): path for key, path in found.items() if path.parent != folder}
+    return spdx, inherited
+
+
+def check_library(root):
+    """Check every packaged folder independently of the sync report."""
+    root = Path(root)
+    if license_name((root / "LICENSE").read_text(encoding="utf-8")) != "MIT":
+        raise ValueError("expected the project's MIT license")
+    lock = json.loads((root / "skills.lock.json").read_text(encoding="utf-8"))
+    folders = {p.name: p for p in (root / "skills").iterdir() if p.name not in SKIP}
+    if not lock or set(folders) != set(lock):
+        raise ValueError(f"skill folders and lock disagree: {sorted(set(folders) ^ set(lock))}")
+    for name, path in folders.items():
+        info = lock[name]
+        try:
+            if info.get("source") == "local":
+                if name != "skill-finder":
+                    raise ValueError("unreviewed local skill")
+                check_license(path, root)
+                continue
+            spdx, _ = check_license(path)
+            if spdx != info.get("license"):
+                raise ValueError("license does not match skills.lock.json")
+            if folder_hash(path) != info.get("hash"):
+                raise ValueError("content or attribution differs from skills.lock.json")
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"{name}: {exc}") from exc
+    return lock
 
 
 def first_sentence(text, limit=200):
