@@ -159,7 +159,7 @@ def relevance(name, desc, topics):
             hits += n
             if best is None or len(n) > best[1]:
                 best = (cat, len(n))
-    total = min(30, 10 * len(set(hits)))
+    total = min(30, 6 * len(set(hits)))
     return total, (best[0] if best else None), sorted(set(hits))
 
 
@@ -167,7 +167,7 @@ def procedure_score(body):
     steps = len(re.findall(r"^\s*(\d+\.|- \[ \])\s", body, re.MULTILINE))
     rules = len(re.findall(r"\b(must|never|always|do not|don't|before|only if|checklist|verify|check that)\b",
                            body, re.IGNORECASE))
-    return min(15, steps + rules // 2)
+    return min(15, round((steps + rules / 2) / 3))
 
 
 def outside(skill_dir, ref):
@@ -304,6 +304,9 @@ def main():
     limits = cfg["limits"]
     trusted = list(cfg.get("watchlist", []))
     trusted_low = {r.lower() for r in trusted}
+    accepted = {x.lower() for x in cfg.get("accepted_licenses", ["MIT", "Apache-2.0"])}
+    ignore = {x.strip("/").lower() for x in (cfg.get("ignore") or [])}
+    tracked_owner = {s["name"]: s["repo"].split("/")[0].lower() for s in sources if not s.get("local")}
 
     if not TOKEN:
         print("warning: no GITHUB_TOKEN set; GitHub allows only 60 API calls an hour without one", file=sys.stderr)
@@ -333,6 +336,7 @@ def main():
 
     # 2. Pick this week's repos: watchlist, then never-seen, then the longest unchecked.
     state = json.load(open(STATE)) if os.path.exists(STATE) else {}
+    shown = state.setdefault("__shown__", {})  # skills already listed in an earlier issue
     today = datetime.date.today().isoformat()
     others = sorted((r for r in origin if r.lower() not in trusted_low), key=lambda r: state.get(r.lower(), ""))
     repos = (trusted + others)[: limits["max_repos"]]
@@ -342,6 +346,8 @@ def main():
     trusted_skill_names, candidates, rejected, tool_only, other_trusted = {}, [], [], [], []
     for repo in repos:
         state[repo.lower()] = today
+        if repo.lower() in ignore:
+            continue
         meta = get(f"{API}/repos/{repo}")
         if not meta or meta.get("fork"):
             continue
@@ -383,6 +389,15 @@ def main():
             if res["problems"]:
                 rejected.append(res)
                 continue
+            key = f"{full}/{d}".strip("/").lower()
+            if key in ignore:
+                continue
+            res["key"] = key
+            repo_lic = ((meta.get("license") or {}).get("spdx_id") or "").lower()
+            if repo_lic not in accepted:
+                res["problems"].append(f"license {repo_lic or 'missing'} is not one your sync accepts")
+                rejected.append(res)
+                continue
             if is_trusted:
                 trusted_skill_names[res["name"]] = full
             if res.get("tool"):
@@ -391,8 +406,9 @@ def main():
             if lookalike:
                 res["flags"].append(f"possible lookalike of {lookalike}")
             if res["name"] in tracked_names:
-                if tracked_desc.get(res["name"]) == res["description"]:
-                    continue  # a copy of a skill you already have
+                if (tracked_desc.get(res["name"]) == res["description"]
+                        or tracked_owner.get(res["name"]) == full.split("/")[0].lower()):
+                    continue  # a copy or sibling version of a skill you already have
                 res["flags"].append("same name as a skill you track")
             if not is_trusted and res["name"] in trusted_skill_names:
                 res["flags"].append(f"same name as a watchlist skill in {trusted_skill_names[res['name']]}")
@@ -415,7 +431,8 @@ def main():
             best[key] = keep
         else:
             best[key] = c
-    pool_ranked = [c for c in best.values() if c["fit"] >= limits["min_fit"]]
+    pool_ranked = [c for c in best.values() if c["fit"] >= limits["min_fit"]
+                   and len(c["matched"]) >= limits.get("min_topic_words", 2)]
 
     # Cheap value signals first, then the slower ones (copies, HN, Reddit) for the front-runners.
     for c in pool_ranked:
@@ -431,7 +448,28 @@ def main():
     for c in pool_ranked:
         c["overall"] = round(0.6 * c["value"] + 0.4 * c["fit"])
     ranked = sorted(pool_ranked, key=lambda c: -c["overall"])
-    listed = ranked[: limits["max_candidates"]]
+
+    def has_evidence(c):
+        return bool(c["lists_skill"] or c.get("copies_found") or c.get("hn") or c.get("reddit")
+                    or c.get("evidence") or c["stars"] >= limits["min_stars"])
+
+    skipped = {"shown before": 0, "no outside evidence": 0, "repo limit": 0, "topic limit": 0}
+    per_repo, per_topic, listed = {}, {}, []
+    for c in ranked:
+        if c["key"] in shown:
+            skipped["shown before"] += 1
+        elif not has_evidence(c):
+            skipped["no outside evidence"] += 1
+        elif per_repo.get(c["repo"], 0) >= limits["per_repo"]:
+            skipped["repo limit"] += 1
+        elif per_topic.get(c["category"], 0) >= limits["per_topic"]:
+            skipped["topic limit"] += 1
+        else:
+            listed.append(c)
+            per_repo[c["repo"]] = per_repo.get(c["repo"], 0) + 1
+            per_topic[c["category"]] = per_topic.get(c["category"], 0) + 1
+    for c in listed:
+        shown[c["key"]] = today
 
     os.makedirs(os.path.join(ROOT, "reports"), exist_ok=True)
     json.dump({"listed": listed, "rejected": rejected, "tool_specific": tool_only, "other_trusted": other_trusted},
@@ -440,7 +478,8 @@ def main():
         json.dump(dict(sorted(state.items())), fh, indent=0)
         fh.write("\n")
     pool = {"size": len(origin), "never_seen": sum(1 for r in origin if r.lower() not in state)}
-    write_issue(listed, rejected, tool_only, other_trusted, len(repos), len(ranked), pool)
+    write_issue(listed, rejected, tool_only, other_trusted, len(repos), len(ranked), pool, skipped,
+                list(topics))
     print(f"{len(listed)} candidates listed; {len(rejected)} rejected; {len(tool_only)} tool-specific", file=sys.stderr)
 
 
@@ -448,59 +487,54 @@ def cell(text, limit=180):
     return first_sentence(text, limit).replace("|", "/").replace("\n", " ")
 
 
-def write_issue(listed, rejected, tool_only, other_trusted, n_repos, n_ranked, pool):
+def write_issue(listed, rejected, tool_only, other_trusted, n_repos, n_ranked, pool, skipped, topic_order):
     today = datetime.date.today().isoformat()
-    L = [f"Weekly search, {today}: the pool holds {pool['size']} candidate repos from your watchlist, curated lists "
-         f"and GitHub searches. This run inspected {n_repos} of them ({pool['never_seen']} not yet inspected; "
-         f"they come first next week) and found {n_ranked} relevant new skills. "
-         f"The {len(listed)} best are below. Nothing has been added to the library.", "",
-         "**To add one:** paste its snippet into `sources.yaml` and commit. The next sync copies it, "
-         "runs the full safety checks on every file, and opens a pull request for you to review.", "",
-         "**How to read the scores.** *Value* (0–100) is evidence that people find the skill useful: "
-         "curated lists that include it, stars and forks, copies in other repos, Hacker News and Reddit "
-         "mentions, recent maintenance, and published tests. *Fit* (0–100) is how well the skill is written "
-         "and how closely it matches your topics. *Overall* = 60% value + 40% fit.", "",
-         "| Overall | Value | Fit | Skill | What it does | Evidence | Flags |", "|---|---|---|---|---|---|---|"]
-    for c in listed:
-        ev = []
-        if c["lists_skill"]:
-            ev.append(f"in {len(c['lists_skill'])} curated list{'s' if len(c['lists_skill']) != 1 else ''}")
-        if c["lists_repo"]:
-            ev.append(f"repo in {len(c['lists_repo'])} list{'s' if len(c['lists_repo']) != 1 else ''}")
-        ev += [f"★{c['stars']}", f"{c['forks']} forks"]
-        if c.get("copies_found"):
-            ev.append(f"copied in {c['copies_found']} repos")
-        if c.get("hn"):
-            ev.append(f"HN {c['hn']}")
-        if c.get("reddit"):
-            ev.append(f"Reddit {c['reddit']}")
-        ev.append(f"updated {c['pushed']}")
-        if c.get("evidence"):
-            ev.append(f"[tested]({c['evidence'].get('url', c['link'])})")
-        L.append(f"| {c['overall']} | {c['value']} | {c['fit']} | [`{c['name']}`]({c['link']}) ({c['repo']}) | "
-                 f"{cell(c['description'])} | {' · '.join(ev)} | {'; '.join(c['flags']) or '—'} |")
-    if listed:
-        L += ["", "<details><summary>Snippets for sources.yaml</summary>", "", "```yaml"]
-        for c in listed:
-            L += [f"  - name: {c['name']}", f"    repo: {c['repo']}", f"    path: {c['path'] or '.'}",
-                  f"    category: {c['category'] or 'Other'}"]
-        L += ["```", "", "</details>"]
-    if other_trusted:
-        L += ["", f"<details><summary>{len(other_trusted)} other new skills from your watchlist "
-              "(outside your topics)</summary>", ""]
-        L += [f"- [`{c['name']}`]({c['link']}) ({c['repo']}): {cell(c['description'], 140)}" for c in other_trusted]
-        L += ["", "</details>"]
-    if tool_only:
-        L += ["", f"<details><summary>{len(tool_only)} tool-specific skills left out</summary>", ""]
-        L += [f"- [`{t['name']}`]({t['link']}) ({t['repo']}) — mentions {t['tool']}" for t in tool_only[:150]]
-        L += ["", "</details>"]
-    if rejected:
-        L += ["", f"<details><summary>{len(rejected)} rejected</summary>", ""]
-        L += [f"- [{r.get('name') or r['path'] or r['repo']}]({r['link']}): {'; '.join(r['problems'])}" for r in rejected[:150]]
-        L += ["", "</details>"]
+    L = [f"Discovery run, {today}: {n_repos} of {pool['size']} candidate repos inspected "
+         f"({pool['never_seen']} not yet inspected; they come first next run). "
+         f"Of {n_ranked} relevant new skills, these {len(listed)} are the best per topic. "
+         "Nothing has been added to the library.", "",
+         "Each pick has outside evidence of value, a license your sync accepts (MIT or Apache-2.0), and has not "
+         "appeared in an earlier issue. At most two per topic and two per repo.", "",
+         "**To add one:** paste its snippet into `sources.yaml` and commit. **To never see one again:** add its "
+         "`owner/repo/path` (or just `owner/repo`) under `ignore:` in `discovery.yaml`.", ""]
+    for topic in topic_order + [None]:
+        picks = [c for c in listed if c["category"] == topic]
+        if not picks:
+            continue
+        L += [f"### {topic or 'Other'}", ""]
+        for c in picks:
+            ev = []
+            if c["lists_skill"]:
+                ev.append(f"in {len(c['lists_skill'])} curated list{'s' if len(c['lists_skill']) != 1 else ''}")
+            if c["lists_repo"]:
+                ev.append(f"repo in {len(c['lists_repo'])} list{'s' if len(c['lists_repo']) != 1 else ''}")
+            ev.append(f"★{c['stars']}")
+            if c.get("copies_found"):
+                ev.append(f"copied in {c['copies_found']} repos")
+            if c.get("hn"):
+                ev.append(f"HN {c['hn']}")
+            if c.get("reddit"):
+                ev.append(f"Reddit {c['reddit']}")
+            if c.get("evidence"):
+                ev.append(f"[tested]({c['evidence'].get('url', c['link'])})")
+            ev.append(f"updated {c['pushed']}")
+            flags = f" Flags: {'; '.join(c['flags'])}." if c["flags"] else ""
+            L += [f"- **[`{c['name']}`]({c['link']})** ({c['repo']}) — value {c['value']}, fit {c['fit']}. "
+                  f"{cell(c['description'], 220)}",
+                  f"  Evidence: {' · '.join(ev)}.{flags}",
+                  "  ```yaml",
+                  f"  - name: {c['name']}",
+                  f"    repo: {c['repo']}",
+                  f"    path: {c['path'] or '.'}",
+                  f"    category: {c['category'] or 'Other'}",
+                  "  ```"]
+        L.append("")
+    left_out = ", ".join(f"{v} {k}" for k, v in skipped.items() if v)
+    L += ["---", "",
+          f"**Left out this run:** {left_out or 'none'}; {len(tool_only)} tool-specific; {len(rejected)} rejected "
+          f"(broken, unsafe or incompatible license); {len(other_trusted)} watchlist skills outside your topics. "
+          "Full details are in this run's `candidates` artifact (Actions › Discover skills › latest run)."]
     text = "\n".join(L) + "\n"
-    if len(text) > 60000:
-        text = text[:59000] + "\n\n…(truncated; full results in the workflow's candidates.json artifact)\n"
     open(os.path.join(ROOT, "reports", "candidates.md"), "w").write(text)
 
 
