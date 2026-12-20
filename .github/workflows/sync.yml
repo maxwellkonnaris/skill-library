@@ -3,8 +3,6 @@ name: Sync skills
 # Weekly: pull the latest version of every skill in sources.yaml and open a pull request
 # with the changes and a safety report. Nothing reaches main until you merge it.
 on:
-  schedule:
-    - cron: "41 5 * * 1"   # Mondays 05:41 UTC
   workflow_dispatch:
   push:
     branches: [main]
