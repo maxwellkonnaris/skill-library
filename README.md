@@ -45,32 +45,49 @@ Discovery issues include a ready-made snippet for each candidate.
 
 The pool is usually several hundred repos, more than one run can inspect. Each run takes the watchlist first, then repos it has never inspected, then the ones checked longest ago (`discovery-state.json`). Within a few weeks the whole pool is covered, and newly appearing repos are picked up the following week.
 
-## How quality is judged
+## How candidates are ranked
 
-Every SKILL.md found goes through three filters:
+Each SKILL.md found gets two scores. The issue ranks candidates by **overall = 60% value + 40% fit** and shows the evidence behind each one.
 
-- **Rejected outright:** a missing or broken header, prompt-injection phrases, or no license (non-watchlist repos).
-- **Set aside as tool-specific:** skills built around one library, CLI, API or file format. Detected from `tool_keywords` and from words like "library", "package", "API" or "CLI" in the description. They're listed, folded, at the bottom of the issue.
-- **Scored out of 100:**
-  - the repo: stars, recent activity, license, not archived, on your watchlist;
-  - the skill: a clear "when to use" description, under 500 lines, no references outside its folder, step-by-step rules rather than general advice;
-  - relevance: how many of your topic words its name and description match.
+**Value (0–100): evidence that people find the skill useful.** All of it is free to collect:
 
-Flags point out what to check by hand: possible lookalike repos, same name as a skill you already have, scripts to read, archived repos.
+| Signal | Points | Where it comes from |
+|---|---|---|
+| Curated lists that include it | up to 25 | The lists in `discovery.yaml`. A link to the exact skill counts fully; a link to a whole multi-skill repo counts half. |
+| Stars and forks | up to 20 | GitHub |
+| Copies in other people's repos | up to 20 | Identical copies found while searching, plus GitHub code search for the skill's opening words (needs the free `SKILLS_SEARCH_TOKEN`) |
+| Hacker News and Reddit mentions | up to 15 | Free public search APIs (Reddit sometimes refuses requests from GitHub's servers; then it's skipped) |
+| Maintenance | up to 10 | Last push within 90 days (10) or a year (5); archived repos get 0 |
+| Published tests | 10 | `evidence.yaml`, a short hand-kept list of skills a benchmark or paper has tested |
 
-The score filters out junk. Which skills hold real expert procedure is your decision. When you add one, the sync runs the full safety scan on **every file**, not just SKILL.md, before it reaches your pull request:
+The slower checks (copies, Hacker News, Reddit) run only for the 50 front-runners each week.
+
+**Fit (0–100): how well the skill is made for your purposes.** It rewards:
+
+- a clear "when to use" description,
+- a SKILL.md under 500 lines,
+- no references to files outside its folder,
+- step-by-step rules and checks rather than general advice,
+- how many of your topic words its name and description match.
+
+**Filtered out before scoring:**
+
+- **Rejected:** a missing or broken header, prompt-injection phrases, or no license (non-watchlist repos).
+- **Tool-specific:** skills built around one library, CLI, API, file format or a named list of tools. Detected from `tool_keywords` and from the description's wording. They're listed, folded, at the bottom of the issue.
+
+**Flags** point out what to check by hand: possible lookalike repos, same name as a skill you already have, scripts to read, archived repos.
+
+These signals measure how much people use and endorse a skill, not whether it helps your own work; only trying it shows that. When you add a skill, the sync runs the full safety scan on **every file** before it reaches your pull request:
 
 - **Blocks the update:** piping downloads into a shell, decoding hidden code, reading SSH or cloud credentials, prompt-injection phrases.
 - **Reports for your review:** network requests, running other programs, reading environment variables.
-
-A skill that fails a blocking check keeps its previous version, and the reason appears in the pull request.
 
 ## Set up (once)
 
 1. Create a **private** GitHub repo and push this folder to it. Private avoids any question about redistributing other people's skills, since some are licensed for non-commercial use only.
 2. In the repo's **Settings › Actions › General**, under "Workflow permissions", select **Read and write permissions** and tick **Allow GitHub Actions to create and approve pull requests**.
 3. Open the **Actions** tab, enable workflows if asked, and run **Sync skills**, **Release skills** and **Discover skills** once by hand. After that they run every Monday.
-4. Optional, for SKILL.md code search: create a fine-grained personal access token with read-only access to public repositories. Save it as a repository secret named `SKILLS_SEARCH_TOKEN` (**Settings › Secrets and variables › Actions**).
+4. Recommended: create a fine-grained personal access token (free) with read-only access to public repositories. Save it as a repository secret named `SKILLS_SEARCH_TOKEN` (**Settings › Secrets and variables › Actions**). It turns on the SKILL.md code search and the copy counts.
 
 ## Run it locally
 
@@ -87,6 +104,7 @@ GITHUB_TOKEN=... python scripts/discover.py   # write reports/candidates.md
 |---|---|
 | `sources.yaml` | The skills you track |
 | `discovery.yaml` | Where to search, your topics, tool keywords, limits |
+| `evidence.yaml` | Skills a published benchmark or paper has tested |
 | `skills/` | The skills themselves (synced copies plus `skill-finder`) |
 | `CATALOG.md` | Generated list of every skill |
 | `skills.lock.json` | Exact upstream commit and license of each skill |

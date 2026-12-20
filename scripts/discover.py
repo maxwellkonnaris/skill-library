@@ -1,7 +1,13 @@
-"""Search GitHub for new skills and rank them. Writes reports/candidates.md (the issue body)
-and reports/candidates.json. Never changes the library itself.
+"""Search GitHub for new skills and rank them by evidence of value and fit to your topics.
+Writes reports/candidates.md (the issue body) and reports/candidates.json.
+Never changes the library itself.
+
+Value comes from free, independent signals: how many curated lists include a skill, stars and
+forks, how often other builders copy it, mentions on Hacker News and Reddit, maintenance, and
+published evidence (evidence.yaml). Fit comes from the skill's own text.
 
 Needs a GitHub token in GITHUB_TOKEN (GitHub Actions provides one automatically).
+SKILLS_SEARCH_TOKEN (a free personal access token) adds SKILL.md code search and copy counts.
 
 Usage: python scripts/discover.py
 """
@@ -32,7 +38,7 @@ SEARCH_TOKEN = os.environ.get("SKILLS_SEARCH_TOKEN")  # personal token, only for
 STATE = os.path.join(ROOT, "discovery-state.json")
 NOT_REPOS = {"topics", "orgs", "sponsors", "features", "marketplace", "about", "apps", "settings",
              "login", "join", "collections", "trending", "site", "contact", "pricing", "enterprise"}
-LINK = re.compile(r"github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)")
+LINK = re.compile(r"github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:/(?:tree|blob)/[^/\s)]+/([^\s)\"'#?<>]+))?")
 EXTERNAL_REF = re.compile(r"""(?<![\w/:.])\.\./[\w./-]+""")
 
 
@@ -79,6 +85,8 @@ def mentions_topic(text, topics):
 
 
 def repos_from_list(list_repo, filter_by_topic, topics):
+    """(repo, folder or "") pairs linked from a curated list. The folder is set when the
+    link points at one skill inside a repo rather than the whole repo."""
     readme = get(f"{API}/repos/{list_repo}/readme", raw=False)
     if not readme or "download_url" not in readme:
         return []
@@ -87,12 +95,15 @@ def repos_from_list(list_repo, filter_by_topic, topics):
     for line in text.splitlines():
         if filter_by_topic and not mentions_topic(line, topics):
             continue
-        for owner, name in LINK.findall(line):
+        for owner, name, path in LINK.findall(line):
             name = re.sub(r"\.git$", "", name).rstrip(".")
             repo = f"{owner}/{name}"
             if owner.lower() in NOT_REPOS or repo.lower() == list_repo.lower():
                 continue
-            found.append(repo)
+            path = urllib.parse.unquote(path).strip("/")
+            if path.endswith("SKILL.md"):
+                path = posixpath.dirname(path)
+            found.append((repo, path))
     return list(dict.fromkeys(found))
 
 
@@ -132,7 +143,11 @@ def tool_specific(name, desc, tool_keywords):
     if kw:
         return kw
     m = TOOL_SIGNS.search(f"{name.replace('-', ' ')} {str(desc)[:200]}")
-    return f"a specific {m.group(0).lower()}" if m else None
+    if m:
+        return f"a specific {m.group(0).lower()}"
+    if re.search(r"\(([^()]*,){2,}[^()]*\)", str(desc)) or len(re.findall(r"\([^()]{3,}\)", str(desc))) >= 2:
+        return "a list of specific tools"
+    return None
 
 
 def relevance(name, desc, topics):
@@ -179,7 +194,7 @@ def score_skill(repo_meta, trusted, text, folder_files, skill_dir, topics, tool_
     rel, category, hits = relevance(name, desc, topics)
     out.update(relevance=rel, category=category, matched=hits)
 
-    stars = repo_meta.get("stargazers_count", 0)
+    stars, forks = repo_meta.get("stargazers_count", 0), repo_meta.get("forks_count", 0)
     pushed = repo_meta.get("pushed_at") or "1970-01-01T00:00:00Z"
     age = (datetime.datetime.now(datetime.timezone.utc)
            - datetime.datetime.fromisoformat(pushed.replace("Z", "+00:00"))).days
@@ -197,17 +212,14 @@ def score_skill(repo_meta, trusted, text, folder_files, skill_dir, topics, tool_
     refs = [r for r in EXTERNAL_REF.findall(text) if outside(skill_dir, r)]
     scripts = [f for f in folder_files if re.search(r"\.(py|sh|js|cjs|mjs|ts|rb|r|R)$", f)]
 
-    score = min(15, 4 * math.log10(stars + 1))
-    score += 10 if age <= 90 else (5 if age <= 365 else 0)
-    score += (5 if licensed else 0) + (0 if repo_meta.get("archived") else 5)
-    score += 10 if trusted else 0
-    score += 5 if re.search(r"\b(use when|use this|use for|when the user|when asked)\b", desc, re.IGNORECASE) else 0
+    # Fit: how well the skill itself is made and how closely it matches your topics.
+    score = 5 if re.search(r"\b(use when|use this|use for|when the user|when asked)\b", desc, re.IGNORECASE) else 0
     score += 5 if 60 <= len(desc) <= 1024 else 0
     score += 10 if lines <= 500 else (5 if lines <= 800 else 0)
     score += 0 if refs else 5
     score += procedure_score(body)
     score += rel
-    out["score"] = round(100 * score / 115)  # 115 = highest possible raw score
+    out["fit"] = round(100 * score / 70)  # 70 = highest possible raw fit
 
     if repo_meta.get("archived"):
         out["flags"].append("archived repo")
@@ -217,8 +229,61 @@ def score_skill(repo_meta, trusted, text, folder_files, skill_dir, topics, tool_
         out["flags"].append("refers outside its folder")
     if scripts:
         out["flags"].append(f"{len(scripts)} script(s) to read")
-    out.update(stars=stars, pushed=pushed[:10], license=lic if licensed and lic else "file in folder", lines=lines)
+    out.update(stars=stars, forks=forks, pushed=pushed[:10], age_days=age, archived=bool(repo_meta.get("archived")),
+               license=lic if licensed and lic else "file in folder", lines=lines)
     return out
+
+
+# ---------- value signals ----------
+
+def step(x, cuts):
+    """Points for x from a list of (threshold, points), highest threshold first."""
+    return next((pts for thr, pts in cuts if x >= thr), 0)
+
+
+def hn_mentions(repo):
+    """Hacker News stories and comments that mention the repo (free Algolia API)."""
+    q = urllib.parse.quote(f'"{repo}"')
+    data = get(f"https://hn.algolia.com/api/v1/search?query={q}&hitsPerPage=0")
+    return data.get("nbHits") if isinstance(data, dict) else None
+
+
+def reddit_mentions(repo):
+    """Reddit posts linking the repo. Reddit sometimes refuses cloud servers; then None."""
+    q = urllib.parse.quote(f"url:github.com/{repo}")
+    data = get(f"https://www.reddit.com/search.json?q={q}&limit=100&type=link")
+    try:
+        return len(data["data"]["children"])
+    except (TypeError, KeyError):
+        return None
+
+
+def copy_count(c):
+    """Other repos whose SKILL.md contains this skill's opening description words (copies).
+    Needs SKILLS_SEARCH_TOKEN; None without it."""
+    if not SEARCH_TOKEN:
+        return None
+    words = re.findall(r"[A-Za-z0-9']+", c["description"])[:8]
+    if len(words) < 4:
+        return None
+    q = urllib.parse.quote(f'filename:SKILL.md "{" ".join(words)}"')
+    data = get(f"{API}/search/code?q={q}&per_page=100", token=SEARCH_TOKEN) or {}
+    time.sleep(7)  # code search allows about 10 requests a minute
+    repos = {i["repository"]["full_name"].lower() for i in data.get("items", [])}
+    repos.discard(c["repo"].lower())
+    return len(repos)
+
+
+def value_score(c):
+    """0-100 from independent, free evidence that people find the skill valuable."""
+    # A list that links this exact skill counts fully; one that links only its whole repo counts half.
+    v = step(len(c["lists_skill"]) + 0.5 * len(c["lists_repo"]), [(3, 25), (2, 18), (1, 10), (0.5, 5)])
+    v += min(15, 4 * math.log10(c["stars"] + 1)) + min(5, 2 * math.log10(c["forks"] + 1))
+    v += step(c.get("copies_found") or 0, [(10, 20), (3, 14), (1, 8)])
+    v += step((c.get("hn") or 0) + (c.get("reddit") or 0), [(5, 15), (2, 10), (1, 5)])
+    v += 0 if c["archived"] else (10 if c["age_days"] <= 90 else (5 if c["age_days"] <= 365 else 0))
+    v += 10 if c.get("evidence") else 0
+    return round(v)
 
 
 # ---------- main ----------
@@ -244,12 +309,18 @@ def main():
         print("warning: no GITHUB_TOKEN set; GitHub allows only 60 API calls an hour without one", file=sys.stderr)
 
     # 1. Build the pool of candidate repos from every source.
-    origin = {}
+    origin, listed_repo, listed_path = {}, {}, {}
     for r in trusted:
         origin.setdefault(r, "watchlist")
     for entry in cfg.get("awesome_lists", []):
-        for r in repos_from_list(entry["repo"], entry.get("filter_by_topic", False), topics):
+        for r, path in repos_from_list(entry["repo"], entry.get("filter_by_topic", False), topics):
             origin.setdefault(r, f"listed in {entry['repo']}")
+            listed_repo.setdefault(r.lower(), set()).add(entry["repo"])
+            if path:
+                listed_path.setdefault((r.lower(), path), set()).add(entry["repo"])
+    evidence = yaml.safe_load(open(os.path.join(ROOT, "evidence.yaml"))) if os.path.exists(
+        os.path.join(ROOT, "evidence.yaml")) else []
+    evidence = evidence or []
     for t in cfg.get("search_topics", []):
         for r in repos_from_search(f"topic:{t}"):
             origin.setdefault(r, f"topic {t}")
@@ -280,6 +351,7 @@ def main():
         tree = get(f"{API}/repos/{full}/git/trees/{urllib.parse.quote(branch)}?recursive=1") or {}
         paths = [t["path"] for t in tree.get("tree", []) if t.get("type") == "blob"]
         skill_dirs = [posixpath.dirname(p) for p in paths if posixpath.basename(p) == "SKILL.md"]
+        single_skill_repo = len(skill_dirs) == 1  # a list linking the repo is linking this one skill
         skill_dirs = [d for d in skill_dirs if (full.lower(), d) not in tracked_paths][: limits["max_skills_per_repo"]]
 
         lookalike = None
@@ -301,6 +373,13 @@ def main():
             files = [p for p in paths if p.startswith(d + "/")] if d else paths
             res = score_skill(meta, is_trusted, text, files, d, topics, tool_keywords)
             res.update(repo=full, path=d, link=link, origin=origin.get(repo, ""))
+            if not res["problems"]:
+                # A list counts if it links this skill's folder, or the repo as a whole.
+                res["lists_skill"] = sorted(listed_path.get((full.lower(), d), set())
+                                            | (listed_repo.get(full.lower(), set()) if single_skill_repo else set()))
+                res["lists_repo"] = sorted(listed_repo.get(full.lower(), set()) - set(res["lists_skill"]))
+                res["evidence"] = next((e for e in evidence if e["repo"].lower() == full.lower()
+                                        and (not e.get("path") or e["path"].strip("/") == d)), None)
             if res["problems"]:
                 rejected.append(res)
                 continue
@@ -323,17 +402,36 @@ def main():
                 continue
             candidates.append(res)
 
-    # One row per skill: identical name + description in several repos keeps the best-scored copy.
+    # One row per skill: identical name + description in several repos keeps the copy with the
+    # most stars; the others count toward its copies.
     best = {}
     for c in candidates:
         key = (c["name"], c["description"][:200])
-        if key not in best or c["score"] > best[key]["score"]:
-            c["copies"] = best.get(key, {}).get("copies", 0) + (1 if key in best else 0)
-            best[key] = c
+        if key in best:
+            keep, drop = (c, best[key]) if c["stars"] > best[key]["stars"] else (best[key], c)
+            keep["copies_in_pool"] = best[key].get("copies_in_pool", 0) + 1
+            keep["lists_skill"] = sorted(set(keep["lists_skill"]) | set(drop["lists_skill"]))
+            keep["lists_repo"] = sorted((set(keep["lists_repo"]) | set(drop["lists_repo"])) - set(keep["lists_skill"]))
+            best[key] = keep
         else:
-            best[key]["copies"] = best[key].get("copies", 0) + 1
-    ranked = sorted(best.values(), key=lambda c: -c["score"])
-    listed = [c for c in ranked if c["score"] >= limits["min_score"]][: limits["max_candidates"]]
+            best[key] = c
+    pool_ranked = [c for c in best.values() if c["fit"] >= limits["min_fit"]]
+
+    # Cheap value signals first, then the slower ones (copies, HN, Reddit) for the front-runners.
+    for c in pool_ranked:
+        c["copies_found"] = c.get("copies_in_pool", 0)
+        c["value"] = value_score(c)
+    pool_ranked.sort(key=lambda c: -(0.6 * c["value"] + 0.4 * c["fit"]))
+    for c in pool_ranked[: limits["enrich"]]:
+        found = copy_count(c)
+        if found is not None:
+            c["copies_found"] = max(c["copies_found"], found)
+        c["hn"], c["reddit"] = hn_mentions(c["repo"]), reddit_mentions(c["repo"])
+        c["value"] = value_score(c)
+    for c in pool_ranked:
+        c["overall"] = round(0.6 * c["value"] + 0.4 * c["fit"])
+    ranked = sorted(pool_ranked, key=lambda c: -c["overall"])
+    listed = ranked[: limits["max_candidates"]]
 
     os.makedirs(os.path.join(ROOT, "reports"), exist_ok=True)
     json.dump({"listed": listed, "rejected": rejected, "tool_specific": tool_only, "other_trusted": other_trusted},
@@ -358,11 +456,29 @@ def write_issue(listed, rejected, tool_only, other_trusted, n_repos, n_ranked, p
          f"The {len(listed)} best are below. Nothing has been added to the library.", "",
          "**To add one:** paste its snippet into `sources.yaml` and commit. The next sync copies it, "
          "runs the full safety checks on every file, and opens a pull request for you to review.", "",
-         "| Score | Skill | What it does | Repo | Stars | Updated | Flags |", "|---|---|---|---|---|---|---|"]
+         "**How to read the scores.** *Value* (0–100) is evidence that people find the skill useful: "
+         "curated lists that include it, stars and forks, copies in other repos, Hacker News and Reddit "
+         "mentions, recent maintenance, and published tests. *Fit* (0–100) is how well the skill is written "
+         "and how closely it matches your topics. *Overall* = 60% value + 40% fit.", "",
+         "| Overall | Value | Fit | Skill | What it does | Evidence | Flags |", "|---|---|---|---|---|---|---|"]
     for c in listed:
-        flags = list(c["flags"]) + ([f"{c['copies']} other copies"] if c.get("copies") else [])
-        L.append(f"| {c['score']} | [`{c['name']}`]({c['link']}) | {cell(c['description'])} | {c['repo']} | "
-                 f"{c['stars']} | {c['pushed']} | {'; '.join(flags) or '—'} |")
+        ev = []
+        if c["lists_skill"]:
+            ev.append(f"in {len(c['lists_skill'])} curated list{'s' if len(c['lists_skill']) != 1 else ''}")
+        if c["lists_repo"]:
+            ev.append(f"repo in {len(c['lists_repo'])} list{'s' if len(c['lists_repo']) != 1 else ''}")
+        ev += [f"★{c['stars']}", f"{c['forks']} forks"]
+        if c.get("copies_found"):
+            ev.append(f"copied in {c['copies_found']} repos")
+        if c.get("hn"):
+            ev.append(f"HN {c['hn']}")
+        if c.get("reddit"):
+            ev.append(f"Reddit {c['reddit']}")
+        ev.append(f"updated {c['pushed']}")
+        if c.get("evidence"):
+            ev.append(f"[tested]({c['evidence'].get('url', c['link'])})")
+        L.append(f"| {c['overall']} | {c['value']} | {c['fit']} | [`{c['name']}`]({c['link']}) ({c['repo']}) | "
+                 f"{cell(c['description'])} | {' · '.join(ev)} | {'; '.join(c['flags']) or '—'} |")
     if listed:
         L += ["", "<details><summary>Snippets for sources.yaml</summary>", "", "```yaml"]
         for c in listed:

@@ -155,4 +155,5 @@ limits:
   max_repos: 250           # repos inspected per run (watchlist first, then never-seen, then oldest-checked)
   max_skills_per_repo: 40  # SKILL.md files read per repo
   max_candidates: 25       # rows in the issue
-  min_score: 45            # candidates below this score are not listed
+  min_fit: 40              # skills with a lower fit score are not considered
+  enrich: 50               # front-runners that get the slower checks (copies, Hacker News, Reddit)

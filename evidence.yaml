@@ -1,0 +1,15 @@
+# Skills or skill collections that a published benchmark or study has tested.
+# A match adds 10 points to a candidate's value score and a "tested" link in the issue.
+# Add an entry when you read a paper or benchmark that evaluated a skill.
+#
+#   repo   GitHub repo (owner/name)
+#   path   optional folder inside the repo; leave out to cover every skill in the repo
+#   note   what was tested and the result
+#   url    the paper or benchmark
+
+- repo: K-Dense-AI/scientific-agent-skills
+  note: Part of agent setups scoring 84–98% on BixBench-Verified-50, vs 65% for Claude Code without skill libraries (Zhang, bioRxiv 2026)
+  url: https://www.biorxiv.org/content/10.64898/2026.04.28.721523v1.full
+- repo: GPTomics/bioSkills
+  note: Part of the agent setup scoring 98% on BixBench-Verified-50 (Zhang, bioRxiv 2026)
+  url: https://www.biorxiv.org/content/10.64898/2026.04.28.721523v1.full
