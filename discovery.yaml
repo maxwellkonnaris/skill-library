@@ -151,9 +151,18 @@ tool_keywords:
   - notion
   - jira
 
+# Licenses your sync accepts. Skills under anything else are not suggested.
+accepted_licenses: [MIT, Apache-2.0]
+
+# Skills or repos you never want suggested: "owner/repo" or "owner/repo/path/to/skill".
+ignore: []
+
 limits:
   max_repos: 250           # repos inspected per run (watchlist first, then never-seen, then oldest-checked)
   max_skills_per_repo: 40  # SKILL.md files read per repo
-  max_candidates: 25       # rows in the issue
+  per_topic: 2             # picks per topic in the issue
+  per_repo: 2              # picks from any one repo
+  min_stars: 100           # stars that count as outside evidence when nothing else does
   min_fit: 40              # skills with a lower fit score are not considered
+  min_topic_words: 2       # a skill must match at least this many of your topic words
   enrich: 50               # front-runners that get the slower checks (copies, Hacker News, Reddit)
