@@ -3,8 +3,6 @@ name: Discover skills
 # Weekly: search curated lists, your watchlist and GitHub for new skills, score them,
 # and post the best as an issue. Nothing is added to the library.
 on:
-  schedule:
-    - cron: "23 6 * * 1"   # Mondays 06:23 UTC
   workflow_dispatch:
 
 permissions:
