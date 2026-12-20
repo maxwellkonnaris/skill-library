@@ -1,0 +1,193 @@
+{
+  "brainstorming": {
+    "category": "Planning and workflow",
+    "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "commit_date": "2026-12-11",
+    "hash": "628bbb6d10f0bce1",
+    "license": "MIT",
+    "path": "skills/brainstorming",
+    "ref": null,
+    "repo": "obra/superpowers",
+    "synced": "2026-12-20"
+  },
+  "citation-management": {
+    "category": "Literature and citations",
+    "commit": "157fc7be3a4b6784821be0b58fa19d69b26990e0",
+    "commit_date": "2026-12-14",
+    "hash": "0459e16abb596f09",
+    "license": "MIT",
+    "path": "skills/citation-management",
+    "ref": null,
+    "repo": "K-Dense-AI/scientific-agent-skills",
+    "synced": "2026-12-20"
+  },
+  "critical-code-reviewer": {
+    "category": "Code review",
+    "commit": "2cacc6651c71834cdfa2055be63642c743669c2a",
+    "commit_date": "2026-12-17",
+    "hash": "82d1a6a2934b568e",
+    "license": "MIT",
+    "path": "posit-dev/critical-code-reviewer",
+    "ref": null,
+    "repo": "posit-dev/skills",
+    "synced": "2026-12-20"
+  },
+  "grill-me": {
+    "category": "Planning and workflow",
+    "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+    "commit_date": "2026-12-19",
+    "hash": "fe33aaa8e8dcd606",
+    "license": "MIT",
+    "path": "skills/productivity/grill-me",
+    "ref": null,
+    "repo": "mattpocock/skills",
+    "synced": "2026-12-20"
+  },
+  "grilling": {
+    "category": "Planning and workflow",
+    "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+    "commit_date": "2026-12-19",
+    "hash": "fd6f19e13f4a70c9",
+    "license": "MIT",
+    "path": "skills/productivity/grilling",
+    "ref": null,
+    "repo": "mattpocock/skills",
+    "synced": "2026-12-20"
+  },
+  "hypothesis-generation": {
+    "category": "Statistics and study design",
+    "commit": "157fc7be3a4b6784821be0b58fa19d69b26990e0",
+    "commit_date": "2026-12-14",
+    "hash": "c12430d04693bcd4",
+    "license": "MIT",
+    "path": "skills/hypothesis-generation",
+    "ref": null,
+    "repo": "K-Dense-AI/scientific-agent-skills",
+    "synced": "2026-12-20"
+  },
+  "literature-review": {
+    "category": "Literature and citations",
+    "commit": "157fc7be3a4b6784821be0b58fa19d69b26990e0",
+    "commit_date": "2026-12-14",
+    "hash": "1d89e1dd4c12b5b8",
+    "license": "MIT",
+    "path": "skills/literature-review",
+    "ref": null,
+    "repo": "K-Dense-AI/scientific-agent-skills",
+    "synced": "2026-12-20"
+  },
+  "peer-review": {
+    "category": "Writing and review",
+    "commit": "157fc7be3a4b6784821be0b58fa19d69b26990e0",
+    "commit_date": "2026-12-14",
+    "hash": "cb561ad66eb3117b",
+    "license": "MIT",
+    "path": "skills/peer-review",
+    "ref": null,
+    "repo": "K-Dense-AI/scientific-agent-skills",
+    "synced": "2026-12-20"
+  },
+  "receiving-code-review": {
+    "category": "Code review",
+    "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "commit_date": "2026-12-11",
+    "hash": "59361179fc922517",
+    "license": "MIT",
+    "path": "skills/receiving-code-review",
+    "ref": null,
+    "repo": "obra/superpowers",
+    "synced": "2026-12-20"
+  },
+  "requesting-code-review": {
+    "category": "Code review",
+    "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "commit_date": "2026-12-11",
+    "hash": "b8811ba8b998fefe",
+    "license": "MIT",
+    "path": "skills/requesting-code-review",
+    "ref": null,
+    "repo": "obra/superpowers",
+    "synced": "2026-12-20"
+  },
+  "scientific-problem-selection": {
+    "category": "Research strategy",
+    "commit": "45a2d990b85d1d80064884ad36e28fdc3a2688b8",
+    "commit_date": "2026-12-17",
+    "hash": "69e554e181dc9de4",
+    "license": "Apache-2.0",
+    "path": "scientific-problem-selection",
+    "ref": null,
+    "repo": "anthropics/life-sciences",
+    "synced": "2026-12-20"
+  },
+  "skill-finder": {
+    "category": "Library tools",
+    "source": "local"
+  },
+  "statistical-analysis": {
+    "category": "Statistics and study design",
+    "commit": "157fc7be3a4b6784821be0b58fa19d69b26990e0",
+    "commit_date": "2026-12-14",
+    "hash": "b5851c74d5c99e79",
+    "license": "MIT",
+    "path": "skills/statistical-analysis",
+    "ref": null,
+    "repo": "K-Dense-AI/scientific-agent-skills",
+    "synced": "2026-12-20"
+  },
+  "statistical-power": {
+    "category": "Statistics and study design",
+    "commit": "157fc7be3a4b6784821be0b58fa19d69b26990e0",
+    "commit_date": "2026-12-14",
+    "hash": "20b388689c5ae9ca",
+    "license": "MIT",
+    "path": "skills/statistical-power",
+    "ref": null,
+    "repo": "K-Dense-AI/scientific-agent-skills",
+    "synced": "2026-12-20"
+  },
+  "systematic-debugging": {
+    "category": "Planning and workflow",
+    "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "commit_date": "2026-12-11",
+    "hash": "7607656cd2e21a80",
+    "license": "MIT",
+    "path": "skills/systematic-debugging",
+    "ref": null,
+    "repo": "obra/superpowers",
+    "synced": "2026-12-20"
+  },
+  "test-driven-development": {
+    "category": "Planning and workflow",
+    "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "commit_date": "2026-12-11",
+    "hash": "3cfe4ebb6fa7288f",
+    "license": "MIT",
+    "path": "skills/test-driven-development",
+    "ref": null,
+    "repo": "obra/superpowers",
+    "synced": "2026-12-20"
+  },
+  "verification-before-completion": {
+    "category": "Planning and workflow",
+    "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "commit_date": "2026-12-11",
+    "hash": "b529822bdac4b197",
+    "license": "MIT",
+    "path": "skills/verification-before-completion",
+    "ref": null,
+    "repo": "obra/superpowers",
+    "synced": "2026-12-20"
+  },
+  "writing-plans": {
+    "category": "Planning and workflow",
+    "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "commit_date": "2026-12-11",
+    "hash": "ed0d3fde7557143e",
+    "license": "MIT",
+    "path": "skills/writing-plans",
+    "ref": null,
+    "repo": "obra/superpowers",
+    "synced": "2026-12-20"
+  }
+}

@@ -1,0 +1,158 @@
+# Settings for the weekly search for new skills (scripts/discover.py).
+# Results arrive as a GitHub issue. Nothing is added to the library automatically.
+#
+# The search draws on four kinds of source, so it is not limited to a few publishers:
+#   1. watchlist      repos checked in full every week
+#   2. awesome_lists  human-curated lists; every repo they link to becomes a candidate
+#   3. search_topics  GitHub repository topics (sorted by stars)
+#   4. search_queries GitHub repository searches by keyword
+#   (+ code_search    every public SKILL.md file matching your topic words; needs a personal token)
+# Candidate repos that cannot all be inspected in one run are rotated: repos never seen
+# before go first, then the ones checked longest ago (tracked in discovery-state.json),
+# so the whole pool is covered over a few weeks.
+
+# Repos checked in full every week (and given a small score bonus). Add any publisher you trust.
+watchlist:
+  - anthropics/skills
+  - anthropics/life-sciences
+  - anthropics/knowledge-work-plugins
+  - openai/skills
+  - posit-dev/skills
+  - K-Dense-AI/scientific-agent-skills
+  - K-Dense-AI/claude-scientific-writer
+  - obra/superpowers
+  - mattpocock/skills
+  - Orchestra-Research/AI-research-SKILLs
+  - GPTomics/bioSkills
+  - biologyskills/biology-skills
+  - Data-Wise/claude-plugins
+
+# Human-curated lists. Every GitHub repo they link to is a possible source.
+# filter_by_topic: only follow links whose line in the list mentions one of your topics
+# (use true for big general lists, false for lists that are already on-topic).
+awesome_lists:
+  - repo: O0000-code/awesome-academic-skills
+    filter_by_topic: false
+  - repo: BioTender-max/awesome-bio-agent-skills
+    filter_by_topic: false
+  - repo: GoekeLab/awesome-genomic-skills
+    filter_by_topic: false
+  - repo: VoltAgent/awesome-agent-skills
+    filter_by_topic: true
+  - repo: karanb192/awesome-claude-skills
+    filter_by_topic: true
+  - repo: heilcheng/awesome-agent-skills
+    filter_by_topic: true
+  - repo: hesreallyhim/awesome-claude-code
+    filter_by_topic: true
+  - repo: BehiSecc/awesome-claude-skills
+    filter_by_topic: true
+  - repo: ComposioHQ/awesome-claude-skills
+    filter_by_topic: true
+  - repo: travisvn/awesome-claude-skills
+    filter_by_topic: true
+  - repo: skillmatic-ai/awesome-agent-skills
+    filter_by_topic: true
+
+# GitHub repository topics to search, each sorted by stars (top 100 per topic).
+search_topics:
+  - agent-skills
+  - agent-skill
+  - claude-skills
+  - claude-skill
+  - claude-code-skills
+  - codex-skills
+  - skill-md
+  - anthropic-skills
+  - scientific-skills
+  - research-skills
+  - academic-skills
+
+# GitHub repository searches by keyword, each sorted by stars (top 100 per query).
+search_queries:
+  - agent skills research
+  - claude skills academic
+  - claude skills scientific
+  - agent skills statistics
+  - skills literature review
+  - skills peer review
+  - agent skills biology
+  - SKILL.md science
+
+# Search every public SKILL.md for your topic words (GitHub code search). This finds skills
+# in repos that no list or topic mentions. It needs a personal access token saved as the
+# repository secret SKILLS_SEARCH_TOKEN; without one this step is skipped.
+code_search: true
+
+# Your topics. A skill scores higher the more its name and description match these words.
+# Keep words specific: generic words like "research" or "design" match almost everything.
+topics:
+  Planning and workflow: [brainstorm, brainstorming, planning, interview, grill, grilling, specification, verification, verify, debugging, debug, test-driven, tdd, stress-test]
+  Literature and citations: [literature, citation, citations, bibliography, bibtex, pubmed, arxiv, systematic review, scoping review, meta-analysis, doi, preprint, preprints]
+  Statistics and study design: [statistics, statistical, regression, inference, hypothesis, hypotheses, power analysis, sample size, experimental design, study design, causal, bayesian, simulation study, preregistration, multiple testing, effect size, confounding]
+  Writing and review: [manuscript, manuscripts, scientific writing, academic writing, peer review, reviewer, reviewers, rebuttal, latex, grant, grants, abstract]
+  Research strategy: [problem selection, research question, research questions, ideation, research strategy, research project, research projects]
+  Biological interpretation: [biological interpretation, pathway, pathways, enrichment, gene function, mechanism, mechanisms, phenotype, phenotypes]
+  Code review: [code review, review code, reproducibility, reproducible research]
+
+# Skills whose name or opening description mention one of these are marked tool-specific
+# and left out of the main list (they are still listed, folded, at the bottom of the issue).
+tool_keywords:
+  - scanpy
+  - anndata
+  - seurat
+  - deseq2
+  - pydeseq2
+  - edger
+  - limma
+  - qiime
+  - qiime2
+  - nextflow
+  - snakemake
+  - nf-core
+  - biopython
+  - rdkit
+  - pysam
+  - scvi
+  - scvi-tools
+  - cellxgene
+  - gatk
+  - samtools
+  - bedtools
+  - plink
+  - pytorch
+  - tensorflow
+  - transformers
+  - matplotlib
+  - seaborn
+  - plotly
+  - pandas
+  - polars
+  - dask
+  - vaex
+  - statsmodels
+  - scikit-learn
+  - sklearn
+  - pymc
+  - stan
+  - shiny
+  - streamlit
+  - react
+  - nextjs
+  - tailwind
+  - docker
+  - kubernetes
+  - terraform
+  - aws
+  - gcp
+  - azure
+  - benchling
+  - slack
+  - notion
+  - jira
+
+limits:
+  max_repos: 250           # repos inspected per run (watchlist first, then never-seen, then oldest-checked)
+  max_skills_per_repo: 40  # SKILL.md files read per repo
+  max_candidates: 25       # rows in the issue
+  min_score: 45            # candidates below this score are not listed

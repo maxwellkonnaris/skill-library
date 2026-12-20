@@ -1,0 +1,45 @@
+name: Discover skills
+
+# Weekly: search curated lists, your watchlist and GitHub for new skills, score them,
+# and post the best as an issue. Nothing is added to the library.
+on:
+  schedule:
+    - cron: "23 6 * * 1"   # Mondays 06:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - name: Search and score
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SKILLS_SEARCH_TOKEN: ${{ secrets.SKILLS_SEARCH_TOKEN }}  # optional; enables SKILL.md code search
+        run: python scripts/discover.py
+      - name: Post the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label create skill-candidates --color 0E8A16 --force
+          gh issue create --title "Skill candidates – $(date -u +%F)" \
+            --body-file reports/candidates.md --label skill-candidates
+      - name: Remember which repos were inspected
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add discovery-state.json
+          git diff --cached --quiet || git commit -m "Update discovery state"
+          git push
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidates
+          path: reports/candidates.json

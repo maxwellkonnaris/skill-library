@@ -1,0 +1,97 @@
+# Skills this library tracks. The weekly sync copies each one from its upstream repo.
+# To add a skill, paste the snippet from a discovery issue (or write one) under `skills:`.
+# To remove a skill, delete its entry; the next sync removes its folder.
+#
+# Fields:
+#   name      folder name in skills/ (use the skill's own `name:` from its SKILL.md)
+#   repo      upstream GitHub repo, owner/name
+#   path      folder inside that repo that holds SKILL.md
+#   category  heading it appears under in CATALOG.md
+#   ref       optional branch or tag to track (default: the repo's default branch)
+#   local     true for skills that live only in this repo (never synced)
+
+skills:
+  # Planning and workflow
+  - name: grill-me
+    repo: mattpocock/skills
+    path: skills/productivity/grill-me
+    category: Planning and workflow
+  - name: grilling
+    repo: mattpocock/skills
+    path: skills/productivity/grilling
+    category: Planning and workflow
+  - name: brainstorming
+    repo: obra/superpowers
+    path: skills/brainstorming
+    category: Planning and workflow
+  - name: writing-plans
+    repo: obra/superpowers
+    path: skills/writing-plans
+    category: Planning and workflow
+  - name: test-driven-development
+    repo: obra/superpowers
+    path: skills/test-driven-development
+    category: Planning and workflow
+  - name: systematic-debugging
+    repo: obra/superpowers
+    path: skills/systematic-debugging
+    category: Planning and workflow
+  - name: verification-before-completion
+    repo: obra/superpowers
+    path: skills/verification-before-completion
+    category: Planning and workflow
+
+  # Literature and citations
+  - name: literature-review
+    repo: K-Dense-AI/scientific-agent-skills
+    path: skills/literature-review
+    category: Literature and citations
+  - name: citation-management
+    repo: K-Dense-AI/scientific-agent-skills
+    path: skills/citation-management
+    category: Literature and citations
+
+  # Statistics and study design
+  - name: statistical-analysis
+    repo: K-Dense-AI/scientific-agent-skills
+    path: skills/statistical-analysis
+    category: Statistics and study design
+  - name: statistical-power
+    repo: K-Dense-AI/scientific-agent-skills
+    path: skills/statistical-power
+    category: Statistics and study design
+  - name: hypothesis-generation
+    repo: K-Dense-AI/scientific-agent-skills
+    path: skills/hypothesis-generation
+    category: Statistics and study design
+
+  # Writing and review
+  - name: peer-review
+    repo: K-Dense-AI/scientific-agent-skills
+    path: skills/peer-review
+    category: Writing and review
+
+  # Research strategy
+  - name: scientific-problem-selection
+    repo: anthropics/life-sciences
+    path: scientific-problem-selection
+    category: Research strategy
+
+  # Code review
+  - name: critical-code-reviewer
+    repo: posit-dev/skills
+    path: posit-dev/critical-code-reviewer
+    category: Code review
+  - name: requesting-code-review
+    repo: obra/superpowers
+    path: skills/requesting-code-review
+    category: Code review
+  - name: receiving-code-review
+    repo: obra/superpowers
+    path: skills/receiving-code-review
+    category: Code review
+
+  # Lives only in this repo
+  - name: skill-finder
+    local: true
+    category: Library tools

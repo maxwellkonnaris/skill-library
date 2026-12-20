@@ -1,0 +1,35 @@
+name: Sync skills
+
+# Weekly: pull the latest version of every skill in sources.yaml and open a pull request
+# with the changes and a safety report. Nothing reaches main until you merge it.
+on:
+  schedule:
+    - cron: "41 5 * * 1"   # Mondays 05:41 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [sources.yaml]  # adding or removing a skill triggers a sync right away
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - run: python scripts/sync.py
+      - name: Open or update the pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: skill-sync
+          commit-message: "Sync skills from upstream"
+          title: "Skill updates"
+          body-path: reports/sync-report.md
+          labels: skill-sync
+          delete-branch: true

@@ -1,0 +1,29 @@
+name: Release skills
+
+# Whenever skills change on main, publish a release with every skill packaged for download.
+on:
+  push:
+    branches: [main]
+    paths: ["skills/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/build_release.py
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="skills-$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" dist/* --latest \
+            --title "Skills $(date -u +%F)" \
+            --notes "Every skill in the library, packaged. Upload a .skill file to Claude, or unzip all-skills.zip into ~/.claude/skills (Claude Code) or ~/.agents/skills (Codex). See CATALOG.md for what each one does."
