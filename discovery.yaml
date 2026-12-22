@@ -166,3 +166,37 @@ limits:
   min_fit: 40              # skills with a lower fit score are not considered
   min_topic_words: 2       # a skill must match at least this many of your topic words
   enrich: 50               # front-runners that get the slower checks (copies, Hacker News, Reddit)
+
+# Public catalog. The personal filters and issue quotas above never limit this index.
+catalog:
+  repositories_per_run: 250
+  documents_per_run: 4000
+  workers: 10
+  search:
+    - "topic:agent-skills"
+    - "topic:claude-skills"
+    - "topic:codex-skills"
+    - "topic:agent-skill"
+    - "topic:skill-md"
+    - "agent skills software development"
+    - "agent skills data engineering"
+    - "agent skills design"
+    - "agent skills marketing"
+    - "agent skills productivity"
+    - "agent skills finance"
+    - "agent skills education"
+    - "agent skills legal"
+    - "agent skills writing"
+    - "agent skills research"
+    - "agent skills analytics"
+  categories:
+    Software development: [code, programming, coding, git, implementation, testing, test, refactor, debugging, api, python, javascript, typescript]
+    Web and design: [frontend, website, html, css, react, ui, ux, figma, accessibility, typography, design system]
+    Operations: [deploy, monitoring, infrastructure, server, cloud, docker, kubernetes, devops, ci/cd]
+    Business and marketing: [business, sales, marketing, seo, customer, brand, product management, campaign, advertising]
+    Education: [teaching, education, curriculum, learning, lesson, student, exam]
+    Data and AI: [data, machine learning, dataset, sql, database, llm, analytics, model training, dashboard]
+    Productivity: [email, meeting, calendar, productivity, notes, scheduling, task management]
+    Documents and media: [pdf, spreadsheet, excel, powerpoint, video, image, audio, slides, document, animation, presentation]
+    Finance and law: [legal, contract, accounting, tax, finance, investment, compliance, financial]
+    Writing and editing: [writing, editing, grammar, copywriting, translation, storytelling]

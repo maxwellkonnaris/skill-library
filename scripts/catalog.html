@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Skill Finder · Public skill index</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8f4;color:#17352f;font:15px/1.5 system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:0 4vw 54px}header,.line,.foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding:21px 0;border-bottom:1px solid #d5dfd8}strong{font-weight:650}.brand{display:flex;gap:9px;align-items:center;font-weight:720;font-size:18px}.brand svg{background:#12614c;border-radius:10px}a,summary{color:#11654e}h1{font:normal clamp(34px,5vw,54px)/1.12 Georgia,serif;letter-spacing:-1.4px;margin:30px 0 10px}p{margin:7px 0;color:#445e57}#stats{display:grid;grid-template-columns:repeat(4,1fr);margin:23px 0;gap:12px}#stats div{padding:14px 18px;background:#e8efe7;border-radius:12px}#stats b{display:block;font-size:26px;font-weight:600;letter-spacing:-.7px}.filters{display:grid;grid-template-columns:2.1fr 1fr 1fr 1fr;gap:10px;margin:22px 0 12px}input,select,button{font:inherit;color:inherit;background:white;border:1px solid #ccd9d2;border-radius:9px;padding:11px;min-width:0;max-width:100%}input[type=checkbox]{accent-color:#13634e}button,summary{cursor:pointer}button:hover,summary:hover{background:#edf4ee}button:disabled{opacity:.45;cursor:default}.line,header,.foot,small{font-size:13px;color:#4e665e}.line{margin-bottom:13px}#rows{border:1px solid #d9e1db;border-radius:13px;background:white;overflow:hidden}article{padding:19px;border-bottom:1px solid #e4e9e5;display:grid;grid-template-columns:66px 1fr;gap:16px;overflow-wrap:anywhere}article:last-child{border:0}.score{font-size:21px;font-weight:650;text-align:center;align-self:start;background:#ecf5ee;color:#106048;padding:8px 0;border-radius:9px;font-variant-numeric:tabular-nums}.score small{display:block;font-weight:400;font-size:11px}h2{font-size:18px;margin:0;letter-spacing:-.35px}.meta{color:#587066;margin:3px 0;font-size:13px}details{margin:9px 0 0;font-size:14px}summary{width:fit-content;font-weight:550}section{padding:10px 15px;background:#f5f7f3;margin-top:10px;border-radius:8px}#rows a{font-weight:550}.foot{margin-top:15px}.foot button{padding:7px 16px}#error{color:#8a3616}#guide{max-width:900px}#guide p{margin:8px 0}#date{font-variant-numeric:tabular-nums}
+@media(max-width:780px){#stats,.filters{grid-template-columns:1fr 1fr}#q{grid-column:1/-1}article{grid-template-columns:49px 1fr;padding:14px 10px;gap:11px}.score{font-size:17px}#stats div{padding:10px;font-size:13px}select{font-size:14px}#rows p{font-size:14px}}
+</style>
+<main>
+<header><span class="brand"><svg aria-hidden="true" width="33" height="33" viewBox="0 0 36 36" fill="none" stroke="white" stroke-width="1.8"><circle cx="18" cy="18" r="11"/><path d="M23 12l-3 8-8 4 4-9z"/></svg>Skill Finder</span><span id="date">Local snapshot</span></header>
+<h1>Public skill index</h1>
+<p>Find reusable instructions, compare their sources and see what needs a closer look.</p>
+<div id="stats" aria-live="polite">Opening the catalog…</div>
+<details id="guide"><summary>How to read these scores</summary>
+<p>Scores prioritize manual review. Instruction cues count for 45%, file completeness 25%, portability 10%, repository maintenance 10% and repository adoption 10%. A score of 100 means all checks received full points. It does not establish accuracy, safety or better model performance.</p>
+<p>The index reads SKILL.md and repository file lists. Scripts are never run or audited. Check the source and license before use. Descriptions are untrusted third-party text. A benchmark requires a separate task comparison.</p>
+<p>Ranked results exclude unread, flagged, archived and incomplete entries, and entries with unclear repository licensing. Switch to all records to inspect exclusions. Matching file bundles share a representative. This does not identify the original author. Category labels are keyword estimates.</p>
+<p id="coverage"></p></details>
+<div class="filters">
+<input id="q" aria-label="Search skills" type="search" placeholder="Search skills, topics or repositories">
+<select id="cat" aria-label="Category"><option value="">All categories</option></select>
+<select id="status" aria-label="Review status"><option value="ranked">Ranked</option><option value="all">All records</option></select>
+<select id="sort" aria-label="Sort by"><option value="relevance">Best match</option><option value="score">Review score</option><option value="pushed">Latest repo push</option><option value="first_seen">First seen</option><option value="name">Name A–Z</option><option value="stars">Repo stars</option></select>
+</div>
+<div class="line"><span id="count" aria-live="polite"></span><label><input type="checkbox" id="copies"> Include duplicate bundles</label></div>
+<div id="rows"></div><div class="foot"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div>
+<p id="error"></p>
+</main>
+<script id="data" type="application/octet-stream">__GZIP__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), fmt=n=>n.toLocaleString("en-US");
+function el(parent,tag,text,cls){
+ const node=document.createElement(tag);if(cls)node.className=cls;
+ if(text!=null)node.textContent=text;parent.append(node);return node;
+}
+function entry(r){
+ const card=el($("rows"),"article"), score=el(card,"div",r.score??"—","score");
+ el(score,"small",r.score==null?"unrated":"/ 100");
+ const main=el(card,"div");el(main,"h2",r.name);
+ el(main,"div",[r.repo,r.category,r.license,r.status,r.copies>1?fmt(r.copies)+" copies":""].filter(Boolean).join(" · "),"meta");
+ el(main,"p",r.description||"No description available.");
+ const details=el(main,"details");el(details,"summary","Checks and source");
+ const panel=el(details,"section");
+ if(r.version){
+ el(panel,"strong","Instructions "+r.instructions+" · Completeness "+r.completeness+" · Portability "+r.portability+" · Maintenance "+r.maintenance+" · Adoption "+r.adoption);
+ el(panel,"p","Instruction cues found — "+(Object.keys(r.criteria).filter(k=>r.criteria[k]).join(", ")||"none"));
+ for(const [k,v] of Object.entries({"Checks to review":[...r.problems,...r.blocked,...r.warnings].join(", "),"Unresolved paths":r.missing.join(", "),"Scripts":r.scripts.join(", "),"Requirements":r.requirements,"Allowed tools":r.permissions,"Declared license":r.declared_license,"Tool hint":r.tool})){
+ if(v)el(panel,"p",k+" — "+v);}
+ }
+ if(r.error)el(panel,"p",r.error);
+ el(panel,"p",fmt(r.stars)+" repository stars · Last push "+(r.pushed||"unknown")+" · First seen "+r.first_seen.slice(0,10));
+ if(r.parent)el(panel,"p","Fork of "+r.parent);
+ if(r.shared_body>1)el(panel,"p",fmt(r.shared_body)+" entries have the same instruction body.");
+ if(r.copies>1)el(panel,"p","Bundle representative — "+r.representative);
+ if(!r.benchmark.length)el(panel,"p","Task performance untested.");
+ for(const b of r.benchmark)el(panel,"p",b.model+" · "+b.tasks+" tasks · "+b.wins+" wins and "+b.losses+" losses across "+b.pairs+" pairs");
+ if(r.source.startsWith("https://github.com/")){const a=el(panel,"a","Inspect "+r.path+" on GitHub ↗");a.href=r.source;a.target="_blank";a.rel="noopener noreferrer";}
+}
+async function start(){
+ const encoded=atob($("data").textContent.trim());
+ const stream=new Blob([Uint8Array.from(encoded,c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"));
+ const {summary:s,skills}=await new Response(stream).json();
+ $("stats").replaceChildren();
+ $("date").textContent="Snapshot · "+s.generated.slice(0,10);
+ for(const [n,label] of [[s.inspected,"Repositories inspected"],[s.paths,"Skill paths"],[s.assessed,"Instructions assessed"],[s.ranked_distinct,"Distinct ranked bundles"]]){
+ const tile=el($("stats"),"div");el(tile,"b",fmt(n));el(tile,"span",label);}
+ $("coverage").textContent=fmt(s.repositories)+" candidate repositories · "+fmt(s.queued)+" queued · "+fmt(s.repository_errors)+" repository errors · "+fmt(s.benchmarked)+" entries with benchmarks.";
+ for(const name of [...new Set(skills.map(r=>r.category))].sort())$("cat").add(new Option(name,name));
+ for(const [name,n] of Object.entries(s.status))if(name!=="ranked")$("status").add(new Option(name+" ("+fmt(n)+")",name));
+ let page=0,hits=[],size=20;
+ function render(){
+  const total=Math.max(1,Math.ceil(hits.length/size));
+  $("rows").replaceChildren();hits.slice(page*size,(page+1)*size).forEach(entry);
+  if(!hits.length)el($("rows"),"section","No matches. Try fewer terms or include all records.");
+  $("count").textContent=fmt(hits.length)+" results";
+  $("page").textContent="Page "+(page+1)+" of "+fmt(total);$("prev").disabled=page===0;$("next").disabled=page+1>=total;
+ }
+ function update(){
+  const terms=$("q").value.toLowerCase().replace(/[-_]+/g," ").trim().split(/\s+/), sort=$("sort").value;
+  const cat=$("cat").value,status=$("status").value,copies=$("copies").checked;
+  hits=skills.filter(r=>{
+   if((status!=="all"&&status!==r.status)||(cat&&cat!==r.category)||(!copies&&r.representative&&r.representative!==r.id))return false;
+   const text=[r.name,r.description,r.id,r.category,r.license].join(" ").toLowerCase().replace(/[-_]+/g," ");
+   return terms.every(t=>text.includes(t));});
+  const phrase=terms.join(" ");
+  function priority(r){
+   const name=r.name.toLowerCase().replace(/[-_]+/g," ");
+   return name===phrase?0:name.includes(phrase)?1:terms.every(t=>name.includes(t))?2:r.description.toLowerCase().includes(phrase)?3:r.category.toLowerCase().includes(phrase)?4:5;
+  }
+  if(sort==="relevance"){if(phrase)hits.sort((a,b)=>priority(a)-priority(b));}
+  else if(sort!=="score")hits.sort((a,b)=>sort==="name"?a.name.localeCompare(b.name):sort==="stars"?b.stars-a.stars:b[sort].localeCompare(a[sort]));
+  page=0;render();
+ }
+ for(const id of ["q","cat","status","sort","copies"])$(id).oninput=update;
+ for(const id of ["prev","next"])$(id).onclick=()=>{page+=id==="prev"?-1:1;render();$("q").scrollIntoView();};
+ update();
+}
+start().catch(()=>{$("stats").textContent="Unable to read this snapshot. Use a current browser with gzip stream support or open the CSV export.";});
+</script></html>
