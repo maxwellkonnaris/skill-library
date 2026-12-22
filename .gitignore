@@ -7,3 +7,4 @@ app/playwright-report/
 app/test-results/
 *.spec
 .venv/
+/catalog-data/
