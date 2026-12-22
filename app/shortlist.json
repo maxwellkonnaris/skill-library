@@ -1,0 +1,318 @@
+{
+  "date": "2026-12-20",
+  "source": "https://github.com/maxwellkonnaris/skill-library/issues/2",
+  "items": [
+    {
+      "name": "experimental-design",
+      "repo": "K-Dense-AI/scientific-agent-skills",
+      "path": "skills/experimental-design",
+      "link": "https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/experimental-design",
+      "license": "MIT",
+      "flags": [
+        "2 script(s) to read"
+      ],
+      "stars": 61106,
+      "pushed": "2026-12-14",
+      "fit": 83,
+      "matched": [
+        "confounding",
+        "experimental design",
+        "planning",
+        "sample size",
+        "statistical"
+      ],
+      "lines": 287,
+      "category": "Statistics and study design",
+      "lists_skill": [],
+      "lists_repo": [
+        "BioTender-max/awesome-bio-agent-skills",
+        "GoekeLab/awesome-genomic-skills",
+        "O0000-code/awesome-academic-skills"
+      ],
+      "copies_found": 0,
+      "collectionStudy": "https://www.biorxiv.org/content/10.64898/2026.04.28.721523v1.full"
+    },
+    {
+      "name": "planning-with-files",
+      "repo": "OthmanAdi/planning-with-files",
+      "path": ".agents/skills/planning-with-files",
+      "link": "https://github.com/OthmanAdi/planning-with-files/tree/master/.agents/skills/planning-with-files",
+      "license": "MIT",
+      "flags": [
+        "15 script(s) to read"
+      ],
+      "stars": 28699,
+      "pushed": "2026-12-19",
+      "fit": 70,
+      "matched": [
+        "planning",
+        "verification",
+        "verify"
+      ],
+      "lines": 126,
+      "category": "Planning and workflow",
+      "lists_skill": [
+        "karanb192/awesome-claude-skills"
+      ],
+      "lists_repo": [],
+      "copies_found": 9,
+      "collectionStudy": ""
+    },
+    {
+      "name": "gstack",
+      "repo": "garrytan/gstack",
+      "path": "capy/skill/gstack",
+      "link": "https://github.com/garrytan/gstack/tree/main/capy/skill/gstack",
+      "license": "MIT",
+      "flags": [
+        "1 script(s) to read"
+      ],
+      "stars": 145122,
+      "pushed": "2026-12-20",
+      "fit": 67,
+      "matched": [
+        "code review",
+        "debugging",
+        "planning"
+      ],
+      "lines": 87,
+      "category": "Planning and workflow",
+      "lists_skill": [],
+      "lists_repo": [
+        "heilcheng/awesome-agent-skills",
+        "hesreallyhim/awesome-claude-code"
+      ],
+      "copies_found": 0,
+      "collectionStudy": ""
+    },
+    {
+      "name": "bgpt-paper-search",
+      "repo": "K-Dense-AI/scientific-agent-skills",
+      "path": "skills/bgpt-paper-search",
+      "link": "https://github.com/K-Dense-AI/scientific-agent-skills/tree/main/skills/bgpt-paper-search",
+      "license": "MIT",
+      "flags": [],
+      "stars": 61106,
+      "pushed": "2026-12-14",
+      "fit": 64,
+      "matched": [
+        "doi",
+        "literature",
+        "statistics"
+      ],
+      "lines": 159,
+      "category": "Literature and citations",
+      "lists_skill": [],
+      "lists_repo": [
+        "BioTender-max/awesome-bio-agent-skills",
+        "GoekeLab/awesome-genomic-skills",
+        "O0000-code/awesome-academic-skills"
+      ],
+      "copies_found": 0,
+      "collectionStudy": "https://www.biorxiv.org/content/10.64898/2026.04.28.721523v1.full"
+    },
+    {
+      "name": "autonomous-research",
+      "repo": "federicodeponte/opendraft",
+      "path": "skills/autonomous-research",
+      "link": "https://github.com/federicodeponte/opendraft/tree/master/skills/autonomous-research",
+      "license": "MIT",
+      "flags": [
+        "614 lines",
+        "18 script(s) to read"
+      ],
+      "stars": 566,
+      "pushed": "2026-11-04",
+      "fit": 80,
+      "matched": [
+        "bibliography",
+        "citations",
+        "doi",
+        "literature"
+      ],
+      "lines": 614,
+      "category": "Literature and citations",
+      "lists_skill": [
+        "VoltAgent/awesome-agent-skills",
+        "heilcheng/awesome-agent-skills"
+      ],
+      "lists_repo": [],
+      "copies_found": 0,
+      "collectionStudy": ""
+    },
+    {
+      "name": "autoresearch",
+      "repo": "Orchestra-Research/AI-Research-SKILLs",
+      "path": "0-autoresearch-skill",
+      "link": "https://github.com/Orchestra-Research/AI-Research-SKILLs/tree/main/0-autoresearch-skill",
+      "license": "MIT",
+      "flags": [],
+      "stars": 15336,
+      "pushed": "2026-10-11",
+      "fit": 83,
+      "matched": [
+        "hypothesis",
+        "research project",
+        "research projects"
+      ],
+      "lines": 412,
+      "category": "Research strategy",
+      "lists_skill": [],
+      "lists_repo": [
+        "O0000-code/awesome-academic-skills",
+        "VoltAgent/awesome-agent-skills"
+      ],
+      "copies_found": 0,
+      "collectionStudy": ""
+    },
+    {
+      "name": "venue-templates",
+      "repo": "K-Dense-AI/claude-scientific-writer",
+      "path": ".claude/skills/venue-templates",
+      "link": "https://github.com/K-Dense-AI/claude-scientific-writer/tree/main/.claude/skills/venue-templates",
+      "license": "MIT",
+      "flags": [
+        "3 script(s) to read"
+      ],
+      "stars": 2667,
+      "pushed": "2026-11-11",
+      "fit": 91,
+      "matched": [
+        "academic writing",
+        "grant",
+        "latex",
+        "manuscripts"
+      ],
+      "lines": 287,
+      "category": "Writing and review",
+      "lists_skill": [],
+      "lists_repo": [
+        "O0000-code/awesome-academic-skills"
+      ],
+      "copies_found": 0,
+      "collectionStudy": ""
+    },
+    {
+      "name": "biomcp",
+      "repo": "genomoncology/biomcp",
+      "path": "skills",
+      "link": "https://github.com/genomoncology/biomcp/tree/main/skills",
+      "license": "MIT",
+      "flags": [],
+      "stars": 701,
+      "pushed": "2026-11-10",
+      "fit": 83,
+      "matched": [
+        "gene function",
+        "literature",
+        "pathway",
+        "pathways",
+        "phenotype"
+      ],
+      "lines": 161,
+      "category": "Biological interpretation",
+      "lists_skill": [],
+      "lists_repo": [
+        "GoekeLab/awesome-genomic-skills"
+      ],
+      "copies_found": 0,
+      "collectionStudy": ""
+    },
+    {
+      "name": "openqodex",
+      "repo": "openqodex/openqodex",
+      "path": "plugins/claude-code/skills/openqodex",
+      "link": "https://github.com/openqodex/openqodex/tree/main/plugins/claude-code/skills/openqodex",
+      "license": "Apache-2.0",
+      "flags": [],
+      "stars": 1672,
+      "pushed": "2026-12-20",
+      "fit": 64,
+      "matched": [
+        "code review",
+        "reviewer"
+      ],
+      "lines": 114,
+      "category": "Code review",
+      "lists_skill": [
+        "VoltAgent/awesome-agent-skills"
+      ],
+      "lists_repo": [],
+      "copies_found": 2,
+      "collectionStudy": ""
+    },
+    {
+      "name": "ab-testing",
+      "repo": "Infrasity-Labs/dev-gtm-claude-skills",
+      "path": ".claude/skills/ab-testing",
+      "link": "https://github.com/Infrasity-Labs/dev-gtm-claude-skills/tree/main/.claude/skills/ab-testing",
+      "license": "MIT",
+      "flags": [],
+      "stars": 213,
+      "pushed": "2026-11-23",
+      "fit": 69,
+      "matched": [
+        "hypothesis",
+        "statistical"
+      ],
+      "lines": 345,
+      "category": "Statistics and study design",
+      "lists_skill": [],
+      "lists_repo": [
+        "BehiSecc/awesome-claude-skills",
+        "VoltAgent/awesome-agent-skills"
+      ],
+      "copies_found": 1,
+      "collectionStudy": ""
+    },
+    {
+      "name": "security-review",
+      "repo": "getsentry/skills",
+      "path": "skills/security-review",
+      "link": "https://github.com/getsentry/skills/tree/main/skills/security-review",
+      "license": "Apache-2.0",
+      "flags": [
+        "possible lookalike of mattpocock/skills"
+      ],
+      "stars": 1262,
+      "pushed": "2026-12-17",
+      "fit": 67,
+      "matched": [
+        "code review",
+        "review code",
+        "systematic review"
+      ],
+      "lines": 305,
+      "category": "Code review",
+      "lists_skill": [],
+      "lists_repo": [
+        "heilcheng/awesome-agent-skills"
+      ],
+      "copies_found": 0,
+      "collectionStudy": ""
+    },
+    {
+      "name": "review-code",
+      "repo": "serpro69/agentstakk",
+      "path": "klaude-plugin/skills/review-code",
+      "link": "https://github.com/serpro69/agentstakk/tree/master/klaude-plugin/skills/review-code",
+      "license": "Apache-2.0",
+      "flags": [
+        "151 script(s) to read"
+      ],
+      "stars": 156,
+      "pushed": "2026-12-20",
+      "fit": 64,
+      "matched": [
+        "code review",
+        "review code"
+      ],
+      "lines": 107,
+      "category": "Code review",
+      "lists_skill": [],
+      "lists_repo": [],
+      "copies_found": 0,
+      "collectionStudy": ""
+    }
+  ]
+}

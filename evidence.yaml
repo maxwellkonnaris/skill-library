@@ -1,5 +1,5 @@
 # Skills or skill collections that a published benchmark or study has tested.
-# A match adds 10 points to a candidate's value score and a "tested" link in the issue.
+# Only a path-specific study earns points. Collection studies are context only.
 # Add an entry when you read a paper or benchmark that evaluated a skill.
 #
 #   repo   GitHub repo (owner/name)

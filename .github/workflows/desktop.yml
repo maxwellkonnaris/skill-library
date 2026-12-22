@@ -1,0 +1,72 @@
+name: Skill Finder builds
+on:
+  workflow_dispatch:
+  push:
+    tags: ["finder-v*"]
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: python -m pip install -r app/requirements.txt
+      - run: python scripts/build_release.py --check
+      - run: python -m unittest discover -s tests
+      - run: npm ci --prefix app
+      - run: npm --prefix app run build
+        env:
+          PYTHON: python
+      - run: npm --prefix app test
+      - run: python -m unittest discover -s app
+      - name: Linux browser checks and native packages
+        if: runner.os == 'Linux'
+        run: |
+          cd app
+          npx playwright install chromium
+          node browser.test.mjs
+          curl -fLsS https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o build/runtime
+          python package_desktop.py ../artifacts --runtime build/runtime
+          BINARY="$PWD/../artifacts/Skill-Finder-Linux-x86_64" node browser.test.mjs
+      - if: runner.os != 'Linux'
+        run: python app/package_desktop.py artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finder-${{ matrix.os }}
+          path: artifacts/*
+          if-no-files-found: error
+  draft:
+    if: startsWith(github.ref, 'refs/tags/finder-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: finder-*
+          merge-multiple: true
+          path: artifacts
+      - name: Create an unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd artifacts
+          sha256sum Skill-Finder-* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --latest=false \
+            --title "Skill Finder $GITHUB_REF_NAME" --notes "Preview builds. Open the offline HTML directly. Native apps require platform review and signing before public distribution." ./*

@@ -1,0 +1,54 @@
+# Skill Finder 0.1.0
+
+Skill Finder opens in your browser and runs on your computer. Start with **Personalize**, choose your assistant and interests, and try “How many participants do I need?” Open **Estimate sample size** to see its prompt, Python requirements, files and source.
+
+## Choose a download
+
+- **Skill-Finder-Offline.html** works without Python, a server or a login. Save it and open it in a current browser with JavaScript enabled. You can search, save, rate and export individual skills or whole collections. Keep the file in one place. Browser storage for local files varies, and private browsing may discard settings.
+- **Skill-Finder-Linux-x86_64** is the standalone desktop launcher. Allow it to run as a program in your file manager and open it. No FUSE or separate Python is needed. The browser tab connects to a private address on this machine. Use the power icon to quit. With no active tab the launcher normally stops after five minutes.
+- **Skill-Finder-Linux-x86_64.AppImage** contains the same launcher. On a system without FUSE, prefer the plain executable or use the AppImage runtime’s `--appimage-extract-and-run` option.
+- The workflow also defines Windows x64 EXE and macOS DMG builds. Treat these as previews until built, signed and tested on their target systems. Do not bypass OS trust warnings.
+
+The HTML edition and the desktop app store their settings separately. Use the desktop app for personal-folder scans, installs, rollback and on-demand GitHub requests.
+
+## Add a skill
+
+1. Choose your assistant. Local targets are [Codex](https://developers.openai.com/codex/skills/) at `~/.agents/skills`, [Claude Code](https://code.claude.com/docs/en/skills) at `~/.claude/skills` and Cursor at `~/.cursor/skills`. Other assistants use manual export. Support for a file format does not guarantee that all referenced tools are available.
+2. In **My library**, scan the selected personal folder. This checks its immediate children only. Project, enterprise, synced and nested installations may be missing. The scan compares names and file contents. It cannot confirm which skills the assistant has activated.
+3. Open a released skill, check its requirements and inspect the files. Only click **Review install** and confirm if you trust the source. Automated checks cannot establish safety. Skill Finder never runs the skill, installs its Python dependencies or sends the starter prompt.
+4. Reopen the assistant and verify that it recognizes the skill. For a manual install, unzip the ZIP in a temporary folder first. A .skill export contains the same archive bytes with a different filename. Preserve any preexisting copy.
+
+For a collection, scan first so installed folders are omitted. New installs refuse independent copies, linked destinations and local edits. **Undo install** moves the managed copy out of the active folder. **Rollback** restores the previous managed version. Replacing a bundle with a different version makes its changed managed skills eligible for review. A different bundle can be older. The application compares content, not version order. Only one running session should modify a library at a time.
+
+## How search and recommendations work
+
+Released packages come from the checked library. The initial review-only shortlist comes from [issue 2](https://github.com/maxwellkonnaris/skill-library/issues/2). The short task descriptions, example prompts, topic mapping and dependency hints are editorial. Search combines word matches, simple synonyms and phrase matches. A direct skill identifier gets a bonus. Preferences, ratings and bookmarks break ties. **For you** also hides exact names found during the current scan and entries you rated down. These rules are heuristics. They can miss paraphrases and cannot establish quality.
+
+Under **Search GitHub**, enter a public owner/repository or explicitly send a topic to GitHub to find repositories. The public search considers the first 12 repositories and shows MIT or Apache-2.0 metadata matches. Choose one to inspect up to 20 skill files, prioritizing your local keywords. No personal access token is required. Network problems, GitHub rate limits and truncated trees can limit results. Scope and depth differ from the maintainers’ batch discovery job. Candidates are review-only. The app stores up to 200 additional entries. **Refresh shortlist** imports new candidates from the latest compatible GitHub Actions issue. **Check GitHub for updates** compares upstream revisions on main and shows the latest release. Installing a changed package requires a refreshed app bundle.
+
+Open a skill and expand **Compare results** to log manually paired 1–5 ratings for the same task with and without the skill. Use the same model, context and evaluation criterion. Alternate run order across tasks. The app shows raw outcomes and the number of wins. Unblinded personal ratings are descriptive and cannot establish a general benefit. They do not change the public evidence score.
+
+## Data and recovery
+
+The desktop app binds to 127.0.0.1 on a random port and uses a random session address. Keep that address private. A local SQLite file at `~/.skill-finder/library.sqlite3` holds preferences, saved entries, ratings, comparisons and installation receipts. History lives beside each assistant’s skills directory under `.skill-finder-history`. Keep both when backing up. A failed batch attempts to reverse completed moves. If the process was killed during a change, check the history folder before retrying. No cloud sync, background GitHub queries, account or telemetry is required. External links and explicit GitHub operations use the network.
+
+## Build and verify
+
+From the repository root use Python 3.13 and Node.js 24. Activate an isolated Python environment first. On Windows set the PYTHON environment variable to python if needed.
+
+```bash
+python -m pip install -r app/requirements.txt
+npm ci --prefix app
+npm --prefix app run build
+npm --prefix app test
+python -m unittest discover -s tests
+python -m unittest discover -s app
+python app/desktop.py --smoke-test
+python app/desktop.py
+```
+
+The smoke test uses a temporary home. Expect `OK: 18 skills, isolated install and rollback` for this snapshot. The build writes `app/build/Skill-Finder.html`. For browser regression tests, run `npx playwright install chromium` and `node browser.test.mjs` from app/. Alternatively set CHROME to a local Chromium executable. The optional BINARY environment variable tests a packaged console launcher instead of the Python entry point.
+
+Run `python app/package_desktop.py artifacts` to create a new native output directory. The optional Linux AppImage build takes `--runtime PATH` pointing to the [x86_64 runtime](https://github.com/AppImage/type2-runtime/releases/tag/continuous) and requires mksquashfs. The builder checks its SHA-256. If the continuous release changes, independently verify the replacement before updating the pin. The GitHub workflow runs on manual dispatch or a finder-v tag. Manual builds upload test artifacts. A matching pushed tag also creates an unpublished draft after all three platforms succeed. Public release, signing and macOS notarization are separate steps.
+
+Git tracks the source, package lock, editorial data, tests and build workflow. Build folders, dependencies and binaries are ignored. Generated packages belong in release assets. The app uses SQLite for local state, with no external data store or experiment service.
