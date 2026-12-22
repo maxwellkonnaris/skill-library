@@ -1,11 +1,11 @@
 import { chromium } from "@playwright/test";
 import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { readFileSync, mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createInterface } from "node:readline";
+
 import assert from "node:assert/strict";
 import { unzipSync } from "fflate";
 const browser = await chromium.launch({
@@ -15,7 +15,7 @@ const home = mkdtempSync(join(tmpdir(), "finder-home-"));
 const errors = [];
 const page = await browser.newPage({ viewport: { width: 1350, height: 920 } });
 page.on("pageerror", (e) => errors.push(e.message));
-page.setDefaultTimeout(5000);
+page.setDefaultTimeout(15000);
 const click = (name) =>
   page.getByRole("button", { name, exact: true }).first().click();
 const close = () => page.keyboard.press("Escape");
@@ -96,16 +96,30 @@ try {
     "saved choices, paired ratings, collection dependency, five widths OK",
   );
   await page.context().setOffline(false);
+  const session = join(home, "session.url");
   child = spawn(
     process.env.BINARY || process.env.PYTHON || "python3",
     [...(process.env.BINARY ? [] : ["desktop.py"]), "--no-browser"],
     {
-      env: { ...process.env, HOME: home, USERPROFILE: home },
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        FINDER_TEST_SESSION: session,
+      },
       stdio: ["ignore", "pipe", "inherit"],
     },
   );
-  const lines = createInterface({ input: child.stdout });
-  const [url] = await once(lines, "line");
+  let url = "";
+  for (let i = 0; i < 600 && !url; i++) {
+    if (child.exitCode !== null) throw Error("Desktop launcher exited early");
+    if (existsSync(session)) url = readFileSync(session, "utf8").trim();
+    if (!url) await delay(100);
+  }
+  assert(
+    url.startsWith("http://127.0.0.1:"),
+    "Local launcher did not start in 60 seconds",
+  );
   const res = await fetch(url + "api", { method: "POST", body: "{}" });
   assert.equal(res.status, 403);
   await page.goto(url);
@@ -139,6 +153,8 @@ try {
     .getByRole("button", { name: "Quit Skill Finder" })
     .click();
   await page.getByText("Skill Finder closed.", { exact: false }).waitFor();
+  for (let i = 0; i < 100 && child.exitCode === null; i++) await delay(100);
+  assert.equal(child.exitCode, 0);
   assert.deepEqual(errors, []);
   console.log(
     "private session, scan, install, undo, collection installation and quit OK",

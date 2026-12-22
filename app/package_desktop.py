@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import os
 import platform
 import shutil
 import subprocess
@@ -51,10 +52,23 @@ def appimage(runtime, binary, out, tmp):
     subprocess.run([image, "--appimage-extract-and-run", "--smoke-test"], check=True)
 
 
+def test_binary(binary, browser):
+    subprocess.run([binary, "--smoke-test"], check=True, timeout=90)
+    if browser:
+        subprocess.run(
+            ["node", "browser.test.mjs"],
+            cwd=APP,
+            check=True,
+            timeout=300,
+            env={**os.environ, "BINARY": str(binary)},
+        )
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("destination", type=Path)
     ap.add_argument("--runtime", type=Path)
+    ap.add_argument("--browser-test", action="store_true")
     args = ap.parse_args()
     out = args.destination.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -81,13 +95,21 @@ def main():
         cmd += ["--onedir" if mac else "--onefile"]
         if mac or windows:
             cmd += ["--windowed"]
+        if mac:
+            cmd += ["--osx-bundle-identifier", "com.maxwellkonnaris.skillfinder"]
+            if os.environ.get("FINDER_SIGN_ID"):
+                cmd += ["--codesign-identity", os.environ["FINDER_SIGN_ID"]]
         for filename in ("Skill-Finder.html", "packages.json"):
             cmd += ["--add-data", str(APP / "build" / filename) + ":build"]
         subprocess.run([*cmd, str(APP / "desktop.py")], check=True)
         if mac:
             bundle = root / "dist" / "SkillFinder.app"
-            subprocess.run(
-                [bundle / "Contents/MacOS/SkillFinder", "--smoke-test"], check=True
+            test_binary(bundle / "Contents/MacOS/SkillFinder", args.browser_test)
+            staging = root / "image"
+            staging.mkdir()
+            bundle.rename(staging / bundle.name)
+            (staging / "Applications").symlink_to(
+                "/Applications", target_is_directory=True
             )
             subprocess.run(
                 [
@@ -96,7 +118,7 @@ def main():
                     "-volname",
                     "Skill Finder",
                     "-srcfolder",
-                    bundle,
+                    staging,
                     "-format",
                     "UDZO",
                     out / f"Skill-Finder-macOS-{platform.machine()}.dmg",
@@ -105,7 +127,7 @@ def main():
             )
         else:
             binary = root / "dist" / ("SkillFinder.exe" if windows else name)
-            subprocess.run([binary, "--smoke-test"], check=True)
+            test_binary(binary, args.browser_test)
             shutil.copy2(
                 binary,
                 out

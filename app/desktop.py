@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import secrets
 import sys
 import threading
@@ -109,6 +110,11 @@ def serve(home, launch=True):
         server.timeout = 0.4
         if sys.stdout:
             print(url, flush=True)
+        if not launch and os.environ.get("FINDER_TEST_SESSION"):
+            with Path(os.environ["FINDER_TEST_SESSION"]).open(
+                "x", encoding="utf-8"
+            ) as handle:
+                handle.write(url)
         if launch:
             threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
         while not stop.is_set() and time.monotonic() - last[0] < 300:
