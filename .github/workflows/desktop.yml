@@ -1,8 +1,8 @@
-name: Skill Finder builds
+name: Skill Finder universal Mac verification
 on:
   workflow_dispatch:
   push:
-    branches: [feature/skill-finder-desktop]
+    branches: [ci/skill-finder-arm64-rc1]
 permissions:
   contents: read
 
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-15, macos-15-intel]
+        os: [macos-15-intel]
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: "1"
@@ -22,6 +22,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: 22cffe38d39ffdc8b402bc1e506b49e997854238
+      - name: Confirm exact release source and architecture
+        run: |
+          test "$(git rev-parse HEAD)" = 22cffe38d39ffdc8b402bc1e506b49e997854238
+          test "$(uname -m)" = x86_64
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -40,19 +45,45 @@ jobs:
       - name: Install browser for packaged app tests
         working-directory: app
         run: npx playwright install chromium
-      - name: Linux packages and browser checks
-        if: runner.os == 'Linux'
+      - name: Package both architecture slices using Python.org universal2
         run: |
           set -euo pipefail
-          if ! command -v mksquashfs; then
-            apt-get download squashfs-tools
-            dpkg-deb -x squashfs-tools*.deb "${{ runner.temp }}/squash"
-            export PATH="${{ runner.temp }}/squash/usr/bin:$PATH"
-          fi
-          curl -fLsS https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o app/build/runtime
-          python app/package_desktop.py artifacts --runtime app/build/runtime --browser-test
-      - if: runner.os != 'Linux'
-        run: python app/package_desktop.py artifacts --browser-test
+          curl -fLSs https://www.python.org/ftp/python/3.13.17/python-3.13.17-macos11.pkg -o "$RUNNER_TEMP/python.pkg"
+          echo "3053592af66128269efab37fe7851a4894920b27c442aeec99ce4d34d17c07e3  $RUNNER_TEMP/python.pkg" | shasum -a 256 -c -
+          pkgutil --check-signature "$RUNNER_TEMP/python.pkg"
+          pkgutil --expand-full "$RUNNER_TEMP/python.pkg" "$RUNNER_TEMP/universal"
+          py=$(find "$RUNNER_TEMP/universal" -type f -path "*/Versions/3.13/bin/python3.13" -print -quit)
+          test -x "$py"
+          prefix="$(dirname "$(dirname "$py")")"
+          lipo "$prefix/Python" -verify_arch arm64 x86_64
+          deps=$(python -c 'import site; print(site.getsitepackages()[0])')
+          export DYLD_FRAMEWORK_PATH="$(dirname "$(dirname "$(dirname "$prefix")")")"
+          export PYTHONHOME="$prefix" PYTHONPATH="$deps"
+          "$py" -c 'import sys, PyInstaller; print(sys.executable,sys.base_prefix,PyInstaller.__version__)'
+          "$py" -m PyInstaller --onedir --windowed --name SkillFinder --paths scripts \
+            --target-arch universal2 --exclude-module yaml._yaml --exclude-module _yaml \
+            --osx-bundle-identifier com.maxwellkonnaris.skillfinder \
+            --add-data app/build/Skill-Finder.html:build --add-data app/build/packages.json:build app/desktop.py
+          unset PYTHONHOME PYTHONPATH DYLD_FRAMEWORK_PATH
+          binary="$PWD/dist/SkillFinder.app/Contents/MacOS/SkillFinder"
+          python - <<'PY'
+          import subprocess,pathlib
+          paths=pathlib.Path("dist/SkillFinder.app").rglob("*")
+          count=0
+          for f in paths:
+              if f.is_symlink() or not f.is_file(): continue
+              if 'Mach-O' in subprocess.check_output(['file','-b',f],text=True):
+                  subprocess.run(['lipo',f,'-verify_arch','arm64','x86_64'],check=True)
+                  count+=1
+          assert count>10
+          print(count,'Mach-O files checked for both architectures')
+          PY
+          "$binary" --smoke-test
+          (cd app && BINARY="$binary" node browser.test.mjs)
+          mkdir image artifacts
+          ditto dist/SkillFinder.app image/SkillFinder.app
+          ln -s /Applications image/Applications
+          hdiutil create -volname "Skill Finder" -srcfolder image -format UDZO artifacts/Skill-Finder-macOS-universal.dmg
       - name: Verify Mac disk image
         if: runner.os == 'macOS'
         run: |
@@ -63,6 +94,6 @@ jobs:
           hdiutil detach "$RUNNER_TEMP/finder-dmg"
       - uses: actions/upload-artifact@v4
         with:
-          name: finder-${{ matrix.os }}
+          name: finder-universal
           path: artifacts/*
           if-no-files-found: error
