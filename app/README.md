@@ -1,4 +1,4 @@
-# Skill Finder 0.1.0
+# Skill Finder 0.1.0 · Unsigned prerelease
 
 Skill Finder opens in your browser and runs on your computer. Start with **Personalize**, choose your assistant and interests, and try “How many participants do I need?” Open **Estimate sample size** to see its prompt, Python requirements, files and source.
 
@@ -7,7 +7,7 @@ Skill Finder opens in your browser and runs on your computer. Start with **Perso
 - **Skill-Finder-Offline.html** works without Python, a server or a login. Save it and open it in a current browser with JavaScript enabled. You can search, save, rate and export individual skills or whole collections. Keep the file in one place. Browser storage for local files varies, and private browsing may discard settings.
 - **Skill-Finder-Linux-x86_64** is the standalone desktop launcher. Allow it to run as a program in your file manager and open it. No FUSE or separate Python is needed. The browser tab connects to a private address on this machine. Use the power icon to quit. With no active tab the launcher normally stops after five minutes.
 - **Skill-Finder-Linux-x86_64.AppImage** contains the same launcher. On a system without FUSE, prefer the plain executable or use the AppImage runtime’s `--appimage-extract-and-run` option.
-- The workflow also defines Windows x64 EXE and macOS DMG builds. Treat these as previews until built, signed and tested on their target systems. Do not bypass OS trust warnings.
+- **Windows x64** uses the EXE. On macOS choose **arm64** for Apple silicon or **x86_64** for Intel. The Windows EXE has no publisher signature and the Mac apps lack Developer ID signing and Apple notarization. If your OS blocks launch, keep its protections on and use the offline HTML download.
 
 The HTML edition and the desktop app store their settings separately. Use the desktop app for personal-folder scans, installs, rollback and on-demand GitHub requests.
 
@@ -47,8 +47,8 @@ python app/desktop.py --smoke-test
 python app/desktop.py
 ```
 
-The smoke test uses a temporary home. Expect `OK: 18 skills, isolated install and rollback` for this snapshot. The build writes `app/build/Skill-Finder.html`. For browser regression tests, run `npx playwright install chromium` and `node browser.test.mjs` from app/. Alternatively set CHROME to a local Chromium executable. The optional BINARY environment variable tests a packaged console launcher instead of the Python entry point.
+The smoke test uses a temporary home. Expect `OK: 18 skills, isolated install and rollback` for this snapshot. The build writes `app/build/Skill-Finder.html`. For browser regression tests, run `npx playwright install chromium` and `node browser.test.mjs` from app/. Alternatively set CHROME to a local Chromium executable. The optional BINARY environment variable tests a packaged launcher instead of the Python entry point.
 
-Run `python app/package_desktop.py artifacts` to create a new native output directory. The optional Linux AppImage build takes `--runtime PATH` pointing to the [x86_64 runtime](https://github.com/AppImage/type2-runtime/releases/tag/continuous) and requires mksquashfs. The builder checks its SHA-256. If the continuous release changes, independently verify the replacement before updating the pin. The GitHub workflow runs on manual dispatch or a finder-v tag. Manual builds upload test artifacts. A matching pushed tag also creates an unpublished draft after all three platforms succeed. Public release, signing and macOS notarization are separate steps.
+Run `python app/package_desktop.py artifacts` to create a new native output directory. The optional Linux AppImage build takes `--runtime PATH` pointing to the [x86_64 runtime](https://github.com/AppImage/type2-runtime/releases/tag/continuous) and requires mksquashfs. The builder checks its SHA-256. If the continuous release changes, independently verify the replacement before updating the pin. The GitHub workflow builds the feature branch and supports manual dispatch when installed on the default branch. Each job runs tests before uploading artifacts. Publishing, code signing and macOS notarization are separate steps.
 
 Git tracks the source, package lock, editorial data, tests and build workflow. Build folders, dependencies and binaries are ignored. Generated packages belong in release assets. The app uses SQLite for local state, with no external data store or experiment service.

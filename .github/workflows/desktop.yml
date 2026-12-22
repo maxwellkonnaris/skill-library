@@ -3,7 +3,6 @@ on:
   workflow_dispatch:
   push:
     branches: [feature/skill-finder-desktop]
-    tags: ["finder-v*"]
 permissions:
   contents: read
 
@@ -15,6 +14,8 @@ jobs:
       matrix:
         os: [ubuntu-22.04, windows-latest, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
     steps:
       - if: runner.os == 'Windows'
         run: git config --global core.autocrlf false

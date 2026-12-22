@@ -108,7 +108,7 @@ class LicenseTests(unittest.TestCase):
         package = self.root / "dist/demo.skill"
         before = package.read_bytes()
         with zipfile.ZipFile(package) as z:
-            self.assertEqual(z.read("demo/LICENSE"), self.mit.encode())
+            self.assertEqual(z.read("demo/LICENSE"), (self.repo / "LICENSE").read_bytes())
         (self.dest / "LICENSE").write_text(self.mit.replace("2026", "2025"))
         result = subprocess.run(cmd, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
