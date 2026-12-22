@@ -157,8 +157,9 @@ def relevance(name, desc, topics):
         n = [w for w in words if re.search(r"\b" + re.escape(w) + r"\b", text)]
         if n:
             hits += n
-            if best is None or len(n) > best[1]:
-                best = (cat, len(n))
+            specificity = (len(n), max(len(w.split()) for w in n), sum(len(w) for w in n))
+            if best is None or specificity > best[1]:
+                best = (cat, specificity)
     total = min(30, 6 * len(set(hits)))
     return total, (best[0] if best else None), sorted(set(hits))
 
@@ -282,7 +283,7 @@ def value_score(c):
     v += step(c.get("copies_found") or 0, [(10, 20), (3, 14), (1, 8)])
     v += step((c.get("hn") or 0) + (c.get("reddit") or 0), [(5, 15), (2, 10), (1, 5)])
     v += 0 if c["archived"] else (10 if c["age_days"] <= 90 else (5 if c["age_days"] <= 365 else 0))
-    v += 10 if c.get("evidence") else 0
+    v += 10 if (c.get("evidence") or {}).get("path") else 0
     return round(v)
 
 
@@ -344,17 +345,24 @@ def main():
     print(f"pool: {len(origin)} repos ({never_seen} never inspected); inspecting {len(repos)}", file=sys.stderr)
 
     trusted_skill_names, candidates, rejected, tool_only, other_trusted = {}, [], [], [], []
+    inspected = 0
     for repo in repos:
-        state[repo.lower()] = today
         if repo.lower() in ignore:
             continue
         meta = get(f"{API}/repos/{repo}")
-        if not meta or meta.get("fork"):
+        if not meta:
+            continue
+        if meta.get("fork"):
+            state[repo.lower()] = today
             continue
         full = meta["full_name"]
         is_trusted = full.lower() in trusted_low
         branch = meta.get("default_branch", "main")
         tree = get(f"{API}/repos/{full}/git/trees/{urllib.parse.quote(branch)}?recursive=1") or {}
+        if not tree or tree.get("truncated"):
+            continue
+        inspected += 1
+        state[repo.lower()] = today
         paths = [t["path"] for t in tree.get("tree", []) if t.get("type") == "blob"]
         skill_dirs = [posixpath.dirname(p) for p in paths if posixpath.basename(p) == "SKILL.md"]
         single_skill_repo = len(skill_dirs) == 1  # a list linking the repo is linking this one skill
@@ -451,7 +459,7 @@ def main():
 
     def has_evidence(c):
         return bool(c["lists_skill"] or c.get("copies_found") or c.get("hn") or c.get("reddit")
-                    or c.get("evidence") or c["stars"] >= limits["min_stars"])
+                    or (c.get("evidence") or {}).get("path") or c["stars"] >= limits["min_stars"])
 
     skipped = {"shown before": 0, "no outside evidence": 0, "repo limit": 0, "topic limit": 0}
     per_repo, per_topic, listed = {}, {}, []
@@ -478,7 +486,7 @@ def main():
         json.dump(dict(sorted(state.items())), fh, indent=0)
         fh.write("\n")
     pool = {"size": len(origin), "never_seen": sum(1 for r in origin if r.lower() not in state)}
-    write_issue(listed, rejected, tool_only, other_trusted, len(repos), len(ranked), pool, skipped,
+    write_issue(listed, rejected, tool_only, other_trusted, inspected, len(ranked), pool, skipped,
                 list(topics))
     print(f"{len(listed)} candidates listed; {len(rejected)} rejected; {len(tool_only)} tool-specific", file=sys.stderr)
 
@@ -491,10 +499,10 @@ def write_issue(listed, rejected, tool_only, other_trusted, n_repos, n_ranked, p
     today = datetime.date.today().isoformat()
     L = [f"Discovery run, {today}: {n_repos} of {pool['size']} candidate repos inspected "
          f"({pool['never_seen']} not yet inspected; they come first next run). "
-         f"Of {n_ranked} relevant new skills, these {len(listed)} are the best per topic. "
+         f"Of {n_ranked} relevant skills, {len(listed)} were shortlisted. "
          "Nothing has been added to the library.", "",
-         "Each pick has outside evidence of value, a license your sync accepts (MIT or Apache-2.0), and has not "
-         "appeared in an earlier issue. At most two per topic and two per repo.", "",
+         "Each pick has an external signal, a repository reporting MIT or Apache-2.0, and has not "
+         "appeared in an earlier issue. Verify the actual folder license during sync.", "",
          "**To add one:** paste its snippet into `sources.yaml` and commit. **To never see one again:** add its "
          "`owner/repo/path` (or just `owner/repo`) under `ignore:` in `discovery.yaml`.", ""]
     for topic in topic_order + [None]:
@@ -516,7 +524,8 @@ def write_issue(listed, rejected, tool_only, other_trusted, n_repos, n_ranked, p
             if c.get("reddit"):
                 ev.append(f"Reddit {c['reddit']}")
             if c.get("evidence"):
-                ev.append(f"[tested]({c['evidence'].get('url', c['link'])})")
+                label = "skill study" if c["evidence"].get("path") else "collection study"
+                ev.append(f"[{label}]({c['evidence'].get('url', c['link'])})")
             ev.append(f"updated {c['pushed']}")
             flags = f" Flags: {'; '.join(c['flags'])}." if c["flags"] else ""
             L += [f"- **[`{c['name']}`]({c['link']})** ({c['repo']}) — value {c['value']}, fit {c['fit']}. "

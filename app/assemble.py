@@ -1,0 +1,143 @@
+"""Compile a checked catalog and self-contained HTML without running skill code."""
+
+import base64
+import hashlib
+import importlib.metadata
+import sysconfig
+import io
+import json
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+APP = Path(__file__).resolve().parent
+ROOT = APP.parent
+OUT = APP / "build"
+sys.path.insert(0, str(ROOT / "scripts"))
+from common import check_library, check_folder, CODE_EXT, first_sentence
+from build_release import add_folder
+
+
+def read(path):
+    return path.read_text(encoding="utf-8")
+
+
+def native_credits():
+    notes = []
+    for pkg in ("PyYAML", "pyinstaller"):
+        try:
+            dist = importlib.metadata.distribution(pkg)
+        except importlib.metadata.PackageNotFoundError:
+            continue
+        for f in dist.files or []:
+            if ".dist-info/licenses/" in str(f):
+                notes.append(pkg + "\n" + read(f.locate()))
+    for location in (Path(sysconfig.get_path("stdlib")), Path(sys.base_prefix)):
+        if (location / "LICENSE.txt").is_file():
+            notes.append("Python\n" + read(location / "LICENSE.txt"))
+            break
+    return "\n".join(notes)
+
+
+def generate():
+    lock = check_library(ROOT)
+    descriptions = json.loads(read(APP / "descriptions.json"))
+    picks = json.loads(read(APP / "shortlist.json"))
+    entries, packages = [], {}
+    for key, info in lock.items():
+        folder = ROOT / "skills" / key
+        check = check_folder(folder)
+        if (
+            check["errors"]
+            or not re.fullmatch("[a-z0-9][a-z0-9-]{0,63}", key)
+            or check["meta"]["name"] != key
+        ):
+            raise ValueError((key, check["errors"]))
+        local = info.get("source") == "local"
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            add_folder(z, str(folder), key, local)
+            files = z.namelist()
+        packages[key] = base64.b64encode(buf.getvalue()).decode()
+        repo = info.get("repo", "maxwellkonnaris/skill-library")
+        link = (
+            "https://github.com/"
+            + repo
+            + "/tree/"
+            + info.get("commit", "main")
+            + "/"
+            + info.get("path", "skills/" + key)
+        )
+        meta = check["meta"]
+        entries.append(
+            dict(
+                id=key,
+                name=key,
+                cat=info["category"],
+                repo=repo,
+                link=link,
+                license=info.get("license", "MIT"),
+                needs=str(meta.get("compatibility", "")),
+                pushed=info.get("commit_date", ""),
+                commit=info.get("commit", ""),
+                scripts=[
+                    n.split("/", 1)[1] for n in files if Path(n).suffix in CODE_EXT
+                ],
+                flags=check["warnings"],
+                count=len(files),
+                **descriptions.get(
+                    key,
+                    {
+                        "title": key.replace("-", " ").capitalize(),
+                        "desc": first_sentence(meta["description"]),
+                        "prompt": f"Use {key} to help me with my task. Ask for the information you need first.",
+                        "tags": key,
+                    },
+                ),
+            )
+        )
+    for c in picks["items"]:
+        if c["name"] in lock:
+            continue
+        entries.append(
+            dict(
+                **c,
+                id="pick:" + c["name"],
+                cat=c["category"],
+                candidate=True,
+                **descriptions[c["name"]],
+            )
+        )
+    catalog = dict(
+        rows=entries,
+        date=picks["date"],
+        source=picks["source"],
+        credits=read(ROOT / "LICENSE")
+        + "\n"
+        + read(OUT / "credits.txt")
+        + "\n"
+        + native_credits(),
+    )
+    data = json.dumps(dict(**catalog, packages=packages), ensure_ascii=True).replace(
+        "<", r"\u003c"
+    )
+    js = read(OUT / "app.js").replace("</script", r"<\/script")
+    digest = base64.b64encode(hashlib.sha256(js.encode()).digest()).decode()
+    page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{digest}'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Skill Finder</title><style>{read(APP / "src/style.css")}</style></head>
+<body><div id="root"></div><noscript>Skill Finder needs JavaScript enabled.</noscript>
+<script type="application/json" id="catalog">{data}</script><script>{js}</script></body></html>"""
+    (OUT / "Skill-Finder.html").write_bytes(page.encode())
+    (OUT / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
+    (OUT / "packages.json").write_text(json.dumps(packages), encoding="utf-8")
+    print(
+        f"Built {len(packages)} packages and {len(entries) - len(packages)} candidates."
+    )
+
+
+if __name__ == "__main__":
+    generate()

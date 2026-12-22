@@ -1,0 +1,182 @@
+{
+  "statistical-power": {
+    "title": "Estimate sample size",
+    "desc": "Calculate how many independent units you need for a chosen design, or what effect you can detect.",
+    "prompt": "How many participants do I need for a two-arm trial? Ask for missing assumptions and show how the answer changes with the effect size.",
+    "tags": "power sample size how many subjects participants replicates samples observations patients detectable effect"
+  },
+  "literature-review": {
+    "title": "Review the literature",
+    "desc": "Find and synthesize studies around a research question. Choose citation management for a bibliography you already have.",
+    "prompt": "Help me scope a literature review on measurement error in sequencing studies. Start with inclusion criteria.",
+    "tags": "literature review papers pubmed systematic review scoping review synthesize research articles search studies"
+  },
+  "peer-review": {
+    "title": "Review a manuscript",
+    "desc": "Check whether the evidence supports a paper’s claims and prioritize revisions.",
+    "prompt": "Review this manuscript as a referee. Identify the strongest claim the evidence cannot support and explain why.",
+    "tags": "peer review manuscript paper referee critique preprint"
+  },
+  "critical-code-reviewer": {
+    "title": "Review code changes",
+    "desc": "Look for defects, missing tests and regressions in a diff or pull request.",
+    "prompt": "Review this pull request for regressions. Give me a failing example for each issue you find.",
+    "tags": "code review review code pull request pr diff bugs regressions"
+  },
+  "citation-management": {
+    "title": "Check citations",
+    "desc": "Verify identifiers, fix references and produce BibTeX entries.",
+    "prompt": "Check these references against their DOIs. Flag ambiguous matches before editing the BibTeX.",
+    "tags": "verify citations citation bibliography bibtex references doi duplicates"
+  },
+  "statistical-analysis": {
+    "title": "Analyze collected data",
+    "desc": "Choose a statistical method, check assumptions and report effect sizes with uncertainty.",
+    "prompt": "I have repeated measurements from two groups. Help me choose an analysis and state its assumptions.",
+    "tags": "analyze analyse statistics statistical analysis data regression test assumptions anova inference"
+  },
+  "hypothesis-generation": {
+    "title": "Generate hypotheses",
+    "desc": "Turn an observation into competing explanations with predictions that distinguish them.",
+    "prompt": "Give me three competing explanations for this observation and a test that could rule each one out.",
+    "tags": "hypothesis hypotheses predictions competing explanations falsifiable"
+  },
+  "scientific-problem-selection": {
+    "title": "Choose a research question",
+    "desc": "Compare research directions by feasibility, importance and what you expect to learn.",
+    "prompt": "Compare these two dissertation ideas and identify the most informative first experiment for each.",
+    "tags": "prioritize research problem selection research question project ideas strategy"
+  },
+  "systematic-debugging": {
+    "title": "Debug a failure",
+    "desc": "Trace a reproducible failure to its cause before proposing a fix.",
+    "prompt": "Help me isolate why this test fails only in CI. Start with the smallest reproducible example.",
+    "tags": "debug debugging fix error failure failing tests bug troubleshoot"
+  },
+  "test-driven-development": {
+    "title": "Develop with tests",
+    "desc": "Write a failing test for a desired behavior before implementing it.",
+    "prompt": "Help me add this feature using test-driven development. Start with one failing test.",
+    "tags": "tdd test driven development write unit tests implement feature"
+  },
+  "verification-before-completion": {
+    "title": "Verify a fix",
+    "desc": "Run checks and report their results before declaring work complete.",
+    "prompt": "Verify this fix against the original failure and the existing test suite. Show what remains untested.",
+    "tags": "verify verification completion done check fix final tests"
+  },
+  "brainstorming": {
+    "title": "Explore a feature idea",
+    "desc": "Clarify requirements and compare design options before implementation.",
+    "prompt": "Help me explore a desktop app for managing research notes. Ask about the user’s main problem first.",
+    "tags": "brainstorm brainstorming design feature ideas requirements"
+  },
+  "writing-plans": {
+    "title": "Write an implementation plan",
+    "desc": "Break an agreed specification into concrete changes and verification steps.",
+    "prompt": "Turn this specification into an implementation plan with a test for each step.",
+    "tags": "writing plans write implementation plan specification steps"
+  },
+  "grilling": {
+    "title": "Stress-test a plan",
+    "desc": "Work through the open decisions in a proposal with rounds of questions.",
+    "prompt": "Stress-test my plan to distribute a research tool. Start with unresolved decisions about the audience.",
+    "tags": "grill grilling interview stress test plan challenge assumptions"
+  },
+  "grill-me": {
+    "title": "Start a grilling session",
+    "desc": "A shortcut that delegates the interview to the separate grilling skill.",
+    "prompt": "Grill me on this project proposal and identify the decisions I have left open.",
+    "tags": "grill me interview shortcut"
+  },
+  "requesting-code-review": {
+    "title": "Request a code review",
+    "desc": "Prepare a focused handoff to a reviewer after implementing a change.",
+    "prompt": "Help me request a review of this patch. Include the requirements and what changed.",
+    "tags": "requesting request code review reviewer handoff"
+  },
+  "receiving-code-review": {
+    "title": "Respond to code feedback",
+    "desc": "Check a reviewer’s suggestions against the code before acting on them.",
+    "prompt": "Evaluate these review comments and show which changes are justified by the code.",
+    "tags": "receiving respond code review feedback comments"
+  },
+  "skill-finder": {
+    "title": "Choose a skill in chat",
+    "desc": "Ask an assistant to suggest up to three options from the bundled catalog.",
+    "prompt": "Which skill in this catalog should I use to critique a research paper? Give me a starter prompt.",
+    "tags": "which skill finder catalog library recommend choose"
+  },
+  "experimental-design": {
+    "title": "Design an experiment",
+    "desc": "Choose experimental units, controls, randomization and blocking before collecting data.",
+    "prompt": "Help me design this experiment. Identify the independent units and possible confounders first.",
+    "tags": "experimental design design an experiment randomization blocking study controls confounding"
+  },
+  "planning-with-files": {
+    "title": "Track a long project",
+    "desc": "Keep planning and verification notes in files across a multi-step task.",
+    "prompt": "Set up a file-based plan for this project and track unresolved questions.",
+    "tags": "planning with files persistent notes project tracking"
+  },
+  "gstack": {
+    "title": "Explore a development toolkit",
+    "desc": "Set up a collection of development tools for Capy or Claude Code.",
+    "prompt": "Explain which parts of this toolkit fit my development workflow before installing anything.",
+    "tags": "gstack engineering development capy"
+  },
+  "bgpt-paper-search": {
+    "title": "Find evidence in papers",
+    "desc": "Search for papers by topic or DOI and inspect evidence behind individual claims.",
+    "prompt": "Find papers on this topic and connect each claim to a specific result.",
+    "tags": "bgpt paper search evidence papers literature doi"
+  },
+  "autonomous-research": {
+    "title": "Draft a research paper",
+    "desc": "Coordinate a multi-agent workflow from a research topic to a draft.",
+    "prompt": "Outline a review on this topic and pause for approval before drafting.",
+    "tags": "autonomous research writing draft thesis paper"
+  },
+  "autoresearch": {
+    "title": "Plan iterative research",
+    "desc": "Organize an AI research project around repeated experiments.",
+    "prompt": "Propose a measurable research objective and a stopping rule for this project.",
+    "tags": "autoresearch ai experiments iterative research project"
+  },
+  "venue-templates": {
+    "title": "Format a submission",
+    "desc": "Prepare a manuscript, poster or grant for a specific venue.",
+    "prompt": "Compare my manuscript with the target journal’s formatting requirements.",
+    "tags": "journal submission latex venue templates poster grant manuscript formatting"
+  },
+  "biomcp": {
+    "title": "Look up biomedical evidence",
+    "desc": "Search biomedical records across literature, trials, genes and related resources.",
+    "prompt": "Find clinical trial records for this topic and distinguish them from published results.",
+    "tags": "biomcp biomedical clinical trials genes literature pathways"
+  },
+  "openqodex": {
+    "title": "Review code before pushing",
+    "desc": "Inspect the current code change before a push.",
+    "prompt": "Review my staged changes and flag problems to fix before pushing.",
+    "tags": "code review pre push staged changes"
+  },
+  "ab-testing": {
+    "title": "Plan an A/B test",
+    "desc": "Design a product experiment with a defined outcome and comparison.",
+    "prompt": "Help me specify the primary metric for a landing page A/B test.",
+    "tags": "ab testing a/b split product experiment"
+  },
+  "security-review": {
+    "title": "Review code for security",
+    "desc": "Review a code change for defensive security concerns.",
+    "prompt": "Review the access checks in this change and suggest defensive tests.",
+    "tags": "security review code access checks"
+  },
+  "review-code": {
+    "title": "Review a Git diff",
+    "desc": "Inspect the current Git changes from a senior reviewer’s perspective.",
+    "prompt": "Review this Git diff for correctness and missing tests.",
+    "tags": "review code git diff changes"
+  }
+}

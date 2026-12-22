@@ -1,19 +1,19 @@
-# Skill library
+# Skill Finder and skill library
 
-A personal library of AI-assistant skills (SKILL.md folders) that stays up to date by itself.
+[Download Skill Finder 0.1.0 RC 1](https://github.com/maxwellkonnaris/skill-library/releases/tag/finder-v0.1.0-rc.1) · Unsigned prerelease. Windows and macOS may block the native builds. The HTML edition works without installation.
 
-- **Your skills, current:** every week, each skill in `sources.yaml` is copied from its upstream repo. Changes arrive as a pull request with a safety report, so nothing changes until you merge it.
-- **New skills, found for you:** every week, a search across curated lists, a watchlist of publishers and GitHub itself scores new skills against your topics and posts the best as an issue.
-- **Download any time:** changes to `skills/` on `main` trigger a checked release with individual `.skill` files and one combined ZIP.
+Find a skill for a task, check what it needs and save it for your assistant. The offline edition opens as a single HTML file. The desktop edition adds personal-folder management, installation, rollback and optional GitHub discovery.
 
-See [CATALOG.md](CATALOG.md) for what is in the library now.
+**Start with the [app guide](app/README.md)** for downloads, source builds and verification. The [catalog](CATALOG.md) lists the released skills. The individual `skill-finder.skill` is a catalog assistant for chat. The desktop application and the offline HTML are separate products.
+
+The library’s maintainer workflows use manual discovery and manual or source-triggered synchronization. Sync proposes changes in a pull request. Changes to `skills/` on main trigger checked skill archives. Application packages have a separate build workflow.
 
 ## Download the latest skills
 
 Open the repo's **Releases** page and take the latest release:
 
-- **Claude (web or desktop):** download a `.skill` file and upload it on the Plugins page (**Add › Upload plugin**).
-- **Claude Code:** unzip `all-skills.zip` into `~/.claude/skills/`.
+- **Claude (web or desktop):** use an individual package where your client supports skill uploads. Check the accepted archive format first.
+- **Claude Code:** extract the archive separately, inspect it and copy only the folders you want into `~/.claude/skills/`. Preserve existing copies.
 - **Codex:** extract the archive into a temporary folder. Review the scripts and copy the skill folders you want into `~/.agents/skills/` for personal use or `.agents/skills/` for a project. Check for existing folders with the same names first.
 
 The `skill-finder` skill carries the catalog inside it. Once it's added, ask Claude "which skill should I use for …?"
@@ -37,13 +37,13 @@ Discovery issues include a ready-made snippet for each candidate.
 
 `scripts/discover.py`, configured in `discovery.yaml`, builds a pool of candidate repos from:
 
-1. **Watchlist:** publishers you trust, checked in full every week.
+1. **Watchlist:** publishers checked first on each run, subject to the per-repository cap.
 2. **Curated lists:** every repo linked from lists such as awesome-agent-skills and awesome-academic-skills. Big general lists only contribute links whose line mentions one of your topics.
 3. **GitHub topic search:** repos tagged `agent-skills`, `claude-skills`, `skill-md` and similar.
 4. **GitHub keyword search:** queries such as "claude skills academic".
-5. **SKILL.md code search (optional):** every public SKILL.md that mentions your topic words, including skills that no list or tag points to. It needs a personal token; see setup step 4.
+5. **SKILL.md code search (optional):** public SKILL.md search results matching your topic words, including skills that no list or tag points to. It needs a personal token; see setup step 4.
 
-The pool is usually several hundred repos, more than one run can inspect. Each run takes the watchlist first, then repos it has never inspected, then the ones checked longest ago (`discovery-state.json`). Within a few weeks the whole pool is covered, and newly appearing repos are picked up the following week.
+The pool is usually several hundred repos, more than one run can inspect. Each run takes the watchlist first, then repos it has never inspected, then the ones checked longest ago (`discovery-state.json`). Coverage depends on run frequency, API access and the configured limits.
 
 ## How candidates are ranked
 
@@ -58,9 +58,9 @@ Each SKILL.md found gets two scores. The issue ranks candidates by **overall = 6
 | Copies in other people's repos | up to 20 | Identical copies found while searching, plus GitHub code search for the skill's opening words (needs the free `SKILLS_SEARCH_TOKEN`) |
 | Hacker News and Reddit mentions | up to 15 | Free public search APIs (Reddit sometimes refuses requests from GitHub's servers; then it's skipped) |
 | Maintenance | up to 10 | Last push within 90 days (10) or a year (5); archived repos get 0 |
-| Published tests | 10 | `evidence.yaml`, a short hand-kept list of skills a benchmark or paper has tested |
+| Published tests | 10 | `evidence.yaml`, only a matching skill path earns points. Collection studies provide context only |
 
-The slower checks (copies, Hacker News, Reddit) run only for the 50 front-runners each week.
+The slower checks (copies, Hacker News, Reddit) run only for the 50 front-runners per run.
 
 **Fit (0–100): how well the skill is made for your purposes.** It rewards:
 
@@ -96,7 +96,7 @@ Pull requests and pushes to `main` run the license checks. The release build ind
 
 1. Fork this repository or push a copy to GitHub. In a public repository, the discovery topics, issues and workflow logs are public.
 2. In **Settings › Actions › General**, enable **Allow GitHub Actions to create and approve pull requests** so sync can propose changes. The workflows declare the permissions they need. The default token permissions can stay read-only.
-3. Enable workflows in **Actions**. Sync and discovery run on Mondays. You can run any workflow manually.
+3. Enable workflows in **Actions**. Start discovery manually. Sync runs manually or when sources.yaml changes on main. Neither workflow has a schedule.
 4. Optionally, store a fine-grained personal access token with read-only access to public repositories as an Actions secret named `SKILLS_SEARCH_TOKEN`. It enables code search and copy counts.
 
 ## Run it locally

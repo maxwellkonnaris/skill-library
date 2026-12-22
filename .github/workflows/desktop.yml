@@ -1,0 +1,68 @@
+name: Skill Finder builds
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/skill-finder-desktop]
+permissions:
+  contents: read
+
+jobs:
+  build:
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: python -m pip install -r app/requirements.txt
+      - run: python scripts/build_release.py --check
+      - run: python -m unittest discover -s tests
+      - run: npm ci --prefix app
+      - run: npm --prefix app run build
+        env:
+          PYTHON: python
+      - run: npm --prefix app test
+      - run: python -m unittest discover -s app
+      - name: Install browser for packaged app tests
+        working-directory: app
+        run: npx playwright install chromium
+      - name: Linux packages and browser checks
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          if ! command -v mksquashfs; then
+            apt-get download squashfs-tools
+            dpkg-deb -x squashfs-tools*.deb "${{ runner.temp }}/squash"
+            export PATH="${{ runner.temp }}/squash/usr/bin:$PATH"
+          fi
+          curl -fLsS https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o app/build/runtime
+          python app/package_desktop.py artifacts --runtime app/build/runtime --browser-test
+      - if: runner.os != 'Linux'
+        run: python app/package_desktop.py artifacts --browser-test
+      - name: Verify Mac disk image
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          hdiutil verify artifacts/*.dmg
+          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/finder-dmg" artifacts/*.dmg
+          "$RUNNER_TEMP/finder-dmg/SkillFinder.app/Contents/MacOS/SkillFinder" --smoke-test
+          hdiutil detach "$RUNNER_TEMP/finder-dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finder-${{ matrix.os }}
+          path: artifacts/*
+          if-no-files-found: error
