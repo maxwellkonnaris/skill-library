@@ -1,8 +1,8 @@
-name: Skill Finder builds
+name: Skill Finder Apple silicon verification
 on:
   workflow_dispatch:
   push:
-    branches: [feature/skill-finder-desktop]
+    branches: [ci/skill-finder-arm64-rc1]
 permissions:
   contents: read
 
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-15, macos-15-intel]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: "1"
@@ -22,6 +22,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: 22cffe38d39ffdc8b402bc1e506b49e997854238
+      - name: Confirm exact release source and architecture
+        run: |
+          test "$(git rev-parse HEAD)" = 22cffe38d39ffdc8b402bc1e506b49e997854238
+          test "$(uname -m)" = arm64
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -40,17 +45,6 @@ jobs:
       - name: Install browser for packaged app tests
         working-directory: app
         run: npx playwright install chromium
-      - name: Linux packages and browser checks
-        if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          if ! command -v mksquashfs; then
-            apt-get download squashfs-tools
-            dpkg-deb -x squashfs-tools*.deb "${{ runner.temp }}/squash"
-            export PATH="${{ runner.temp }}/squash/usr/bin:$PATH"
-          fi
-          curl -fLsS https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o app/build/runtime
-          python app/package_desktop.py artifacts --runtime app/build/runtime --browser-test
       - if: runner.os != 'Linux'
         run: python app/package_desktop.py artifacts --browser-test
       - name: Verify Mac disk image
