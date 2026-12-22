@@ -1,0 +1,28 @@
+# Skill Finder
+
+Search 18 bundled assistant skills and 12 candidates, inspect files before installation and export individual skills or collections. This unsigned prerelease runs locally and has no npm runtime dependencies or install scripts.
+
+## Quick start
+
+With Node.js 20 or newer, run the published archive directly. No GitHub login is needed for this URL.
+
+```sh
+npx --yes https://github.com/maxwellkonnaris/skill-library/releases/download/finder-v0.1.0-rc.1/maxwellkonnaris-skill-finder-0.1.0-rc.1.tgz
+```
+
+With Python 3.12 or newer, the launcher opens a private local desktop session in your default browser. It includes the pure Python version of PyYAML. Select **Personalize** to choose an assistant, or try “How many participants do I need?” Quit with the power button. Without a compatible Python interpreter the launcher opens the bundled offline HTML. The offline edition supports search, ratings, collections and downloads. Local folder management and live GitHub discovery require desktop mode.
+
+## GitHub Packages
+
+After [authenticating npm to GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry#authenticating-to-github-packages) with package read access, run
+
+```sh
+npm install --global --registry=https://npm.pkg.github.com @maxwellkonnaris/skill-finder@0.1.0-rc.1
+skill-finder
+```
+
+Use `skill-finder --offline` to open the HTML edition, `--no-browser` to print the local address, or `--smoke-test` to verify launch without touching installed skills. The desktop smoke test performs an isolated install and rollback. The offline check verifies the catalog checksum.
+
+[Usage and privacy](https://github.com/maxwellkonnaris/skill-library/blob/finder-v0.1.0-rc.1/app/README.md) · [Native applications and offline HTML](https://github.com/maxwellkonnaris/skill-library/releases/tag/finder-v0.1.0-rc.1)
+
+The app is MIT licensed. Bundled skills retain their licenses, and the bundled PyYAML license is in scripts/yaml/LICENSE.

@@ -8,6 +8,18 @@ Find a skill for a task, check what it needs and save it for your assistant. The
 
 The library’s maintainer workflows use manual discovery and manual or source-triggered synchronization. Sync proposes changes in a pull request. Changes to `skills/` on main trigger checked skill archives. Application packages have a separate build workflow.
 
+### Run with npm
+
+With Node.js 20 or newer, run the [npm archive](https://github.com/maxwellkonnaris/skill-library/releases/download/finder-v0.1.0-rc.1/maxwellkonnaris-skill-finder-0.1.0-rc.1.tgz) without a GitHub login.
+
+```sh
+npx --yes https://github.com/maxwellkonnaris/skill-library/releases/download/finder-v0.1.0-rc.1/maxwellkonnaris-skill-finder-0.1.0-rc.1.tgz
+```
+
+The launcher uses Python 3.12+ for desktop features when available. Otherwise it opens the offline edition. Add `--smoke-test` for a self-check or `--offline` to use the browser-only edition. The package has no npm runtime dependencies or install scripts. Its checksum is in the accompanying `.tgz.sha256` file.
+
+[Package usage and registry installation](distribution/npm/README.md)
+
 ## Download the latest skills
 
 Open the repo's **Releases** page and take the latest release:

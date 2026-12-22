@@ -1,0 +1,33 @@
+{
+  "name": "@maxwellkonnaris/skill-finder",
+  "version": "0.1.0-rc.1",
+  "description": "Find, inspect, export and manage AI assistant skills locally.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maxwellkonnaris/skill-library.git",
+    "directory": "distribution/npm"
+  },
+  "homepage": "https://github.com/maxwellkonnaris/skill-library/releases/tag/finder-v0.1.0-rc.1",
+  "bugs": {
+    "url": "https://github.com/maxwellkonnaris/skill-library/issues"
+  },
+  "bin": {
+    "skill-finder": "launch.mjs"
+  },
+  "files": [
+    "launch.mjs",
+    "app/",
+    "scripts/",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "tag": "rc",
+    "access": "public"
+  }
+}
