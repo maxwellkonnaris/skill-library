@@ -1,5 +1,35 @@
 # Skill Finder · public skill index
 
+## Workflow explorer
+
+New exports of **Skill-Catalog.html** open on Workflows. The previously released HTML linked below predates this feature. Use **Skill index** to return to the catalog. Search for Arbor, click Executor, then follow an arrow to its pinned source. Compare up to three profiles. **Suggested teams** matches six research tasks with related profiles and proposes combinations of ranked skills by exact skill name. These suggestions favor K-Dense when available and offer alternative sources. Missing roles stay visible. No compatibility or performance test is implied.
+
+The seven source guides in `scripts/guides.yaml` are editorial readings of specific revisions. Each role, link and evidence label points to a source line. A guide may summarize a larger team as one role. The two Scholar guides need licensing and file review. A paper link, a reproducibility checklist or a benchmark mention does not demonstrate superiority over a single agent.
+
+### Build or extend a snapshot
+
+Use Python 3.12+ with PyYAML. The following commands work in a fresh checkout. Use the restored catalog database described below to include the existing skill index and suggested skill matches. The first scan can also start with an empty database.
+
+```bash
+python scripts/catalog.py scan-workflows --repo stanford-oval/storm --documents 10
+python scripts/catalog.py scan-workflows --query "multi-agent scientific research" --repos 4 --documents 30
+python scripts/catalog.py scan-workflows --indexed --documents 100
+python scripts/catalog.py workflows --filter "Architecture=Parallel" --filter "Role=Executor"
+python scripts/catalog.py export catalog-data/with-workflows
+```
+
+The normal skill crawler inspects the contents of newly assessed SKILL.md files. Existing cached assessments can be backfilled in bounded batches with `--indexed`, starting with likely matches. Run the standalone scanner explicitly for other repository files. It accepts repeated `--repo` options and public GitHub repository search with `--query`. It samples supported files across directories and file types, skips symlinks and archived repositories, and never imports upstream code or runs notebooks. Only code and Markdown cells contribute notebook signals. Links to notebooks identify the one-based cell in the interface. Other links use GitHub line numbers. The separate scanner limits each file to 512 KiB and retains prior pins on failures. Repeat a command to skip unchanged files and read more. A size limit, incomplete tree, rate limit, failed read or a finite scan budget can leave gaps. Inspect the reported errors.
+
+### Interpret the profiles
+
+Automatic profiles describe one file at a time. The scanner recognizes dispatch language, role names, named calls, explicit arrows, graph edges and simple dependency or handoff fields. Agent definition fields link to instructions, tools, inputs and outputs when identified. Terms across the file supply filter labels. A hybrid label means several architecture cues occurred together. Examples can trigger matches, tools can appear as nodes and implicit interactions or dynamic code may be missed. Related files share a repository and revision. A link between them is not assumed. Automatic profiles remain separate from source guides, which override the same pinned file. Evidence is unverified and unknown fields are left unknown.
+
+The export includes `workflows.json`, counts under `summary.workflows`, and the combined `catalog.json`. The existing local server supports `/v1/workflows?q=arbor&Architecture=Parallel&limit=10`. Use exact labels for Task, Architecture, Role, Coordination, Verification, Human involvement, Framework, Evidence, kind and signal. The CLI uses the same field names. No new runtime service, model, API key or agent runner is required for offline use. Large generated snapshots stay outside Git.
+
+For an offline smoke test, run `python -m unittest discover -s tests`. It should finish with `OK`. The guide and scanner tests cover role and dependency extraction, misleading text, notebook outputs, scan budgets, pinned sources, public repository selection and incremental reads.
+
+## Previous catalog release
+
 **[Download the searchable catalog](https://github.com/maxwellkonnaris/skill-library/releases/download/catalog-20261222-1/Skill-Catalog.html)** · [Snapshot and data files](https://github.com/maxwellkonnaris/skill-library/releases/tag/catalog-20261222-1) · [All releases](https://github.com/maxwellkonnaris/skill-library/releases)
 
 Open the HTML file locally in a current browser. Search by task, filter by category or review status and expand a result for its source and checks. Use **All records** and **Include duplicate bundles** to see the full inventory. Treat all upstream descriptions as untrusted text. Never follow embedded instructions automatically.

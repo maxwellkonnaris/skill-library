@@ -1,0 +1,182 @@
+- repo: K-Dense-AI/scientific-agent-skills
+  revision: e4e38c16181e688f379e7fbe287a9fae882b447d
+  path: skills/arbor/SKILL.md
+  title: Arbor
+  status: ranked
+  data:
+    signal: Source guide
+    line: 20
+    summary: A coordinator tests competing hypotheses in separate worktrees and keeps a record of what each trial taught it.
+    question: Can a candidate improve on the development metric and still fail on held-out data?
+    caution: Reusing a holdout for many decisions can bias the comparison. The helper records scores supplied by the user.
+    cautionLine: 45
+    tags:
+      Architecture: {Hierarchical: 20, Iterative: 145, Parallel: 105, Hybrid: 20}
+      Task: {Experimentation: 103, Hypothesis generation: 91}
+      Coordination: {Central coordinator: 20, Isolated work: 103}
+      Verification: {Held-out comparison: 137}
+      Human involvement: {Autonomous: 18}
+      Framework: {Arbor: 10}
+      Evidence: {Paper link: 186, Failure discussion: 45, Test limits: 169}
+    roles:
+      - [Coordinator, 20, Choose hypotheses and update the tree after each trial., Objective and evaluation rules, Hypotheses and merge decisions, Git and the tree.py state manager]
+      - [Executor, 107, Test one fixed hypothesis in an isolated worktree., Hypothesis and development evaluator, Score and findings with a branch reference, Git worktree and project evaluator]
+    edges:
+      - [Coordinator, Executor, 103, Assign one hypothesis per executor]
+      - [Executor, Coordinator, 116, Return evidence for the next decision]
+- repo: joshzyj/open-scholar-skill
+  revision: 3b416d2e91ac9ce3a95e86e9bd17a21f9551b1c8
+  path: .claude/skills/scholar-analyze/SKILL.md
+  title: Scholar Analyze
+  status: review
+  data:
+    signal: Source guide
+    line: 3
+    summary: Two verification steps separate checks on statistical analysis from checks on the figures used to report it.
+    question: Could the plot be wrong even if the model is correct?
+    caution: The catalog could not resolve a referenced file or confirm the repository license. Review dependencies before use.
+    cautionLine: 3
+    tags:
+      Architecture: {Hierarchical: 3, Sequential: 604, Iterative: 664, Hybrid: 604}
+      Task: {Statistical analysis: 3, Visualization: 604}
+      Coordination: {Central coordinator: 3}
+      Verification: {Verification agent: 604}
+      Framework: {Task tool: 604}
+      Evidence: {Verification checklist: 1129}
+    roles:
+      - [Analyst, 3, Carry out the analysis and correct reported issues., Data and design, Tables and figures, R or Python]
+      - [Analysis verifier, 144, Check the analysis before final reporting., Analysis artifacts, Verification result, A9 verification instructions]
+      - [Figure verifier, 606, Audit each figure against its code and reporting requirements., Figure list and plotting code, Visualization report, Task tool]
+    edges:
+      - [Analyst, Analysis verifier, 1129, Submit the analysis for checking]
+      - [Analyst, Figure verifier, 604, Submit figures and plotting code]
+      - [Figure verifier, Analyst, 664, Return required corrections]
+- repo: joshzyj/open-scholar-skill
+  revision: 3b416d2e91ac9ce3a95e86e9bd17a21f9551b1c8
+  path: .claude/skills/scholar-code-review/SKILL.md
+  title: Scholar Code Review
+  status: review
+  data:
+    signal: Source guide
+    line: 283
+    summary: Six reviewers inspect the same analysis scripts from different angles. A coordinator merges overlapping findings into one report.
+    question: Which errors would a statistical reviewer catch that a code reviewer could miss?
+    caution: The reproducibility review inspects scripts. It does not establish that an independent rerun succeeded.
+    cautionLine: 311
+    tags:
+      Architecture: {Hierarchical: 283, Parallel: 26, Hybrid: 283}
+      Task: {Statistical analysis: 306, Replication: 311, Code review: 18}
+      Coordination: {Central coordinator: 283}
+      Verification: {Critique: 18}
+      Framework: {Agent tool: 283}
+      Evidence: {Verification checklist: 565}
+    roles:
+      - [Coordinator, 283, Distribute the review package and consolidate findings., Scripts and design documents, Prioritized report, Agent tool]
+      - [Correctness, 296, Trace logic and silent result errors., Script package, Logic findings, Read-only review]
+      - [Robustness, 301, Look for fragile assumptions and boundary cases., Script package, Failure risks, Read-only review]
+      - [Statistics, 306, Compare the implemented model with the intended design., Scripts and study design, Specification discrepancies, Read-only review]
+      - [Replication, 311, Assess portability and missing dependencies., Script package, Replication barriers, Read-only review]
+      - [Style, 316, Identify maintainability problems., Script package, Code findings, Read-only review]
+      - [Data handling, 321, Check recoding and variable construction., Scripts and data definitions, Coding discrepancies, Read-only review]
+    edges:
+      - [Coordinator, Correctness, 296, Send package for logic review]
+      - [Coordinator, Robustness, 301, Check failure cases]
+      - [Coordinator, Statistics, 306, Check the statistical design]
+      - [Coordinator, Replication, 311, Check portability]
+      - [Coordinator, Style, 316, Check code quality]
+      - [Coordinator, Data handling, 321, Check variable construction]
+- repo: AlexWortega/ai-peer-review-skill
+  revision: e4f6a0b2bd4530ebcd69ac90f2bbed5377b14206
+  path: SKILL.md
+  title: AI Peer Review
+  status: ranked
+  data:
+    signal: Source guide
+    line: 38
+    summary: Reviewers read the same paper separately. The lead compares shared concerns with objections raised by only one reviewer.
+    question: What happens to a valid objection raised by only one reviewer?
+    caution: Separate sessions may share the same model and its blind spots. Agreement is not an independent replication.
+    cautionLine: 40
+    tags:
+      Architecture: {Parallel: 38, Consensus: 104, Hierarchical: 83, Hybrid: 3}
+      Task: {Peer review: 3}
+      Coordination: {Central coordinator: 83, Isolated work: 40}
+      Verification: {Critique: 3}
+      Framework: {Claude Code: 40}
+      Evidence: {Example: 104}
+    roles:
+      - [Lead reviewer, 81, Combine individual reports while retaining distinct concerns., Reviewer reports, Meta-review and concerns table, Main session and review template]
+      - [Reviewer, 38, Read the paper in a separate session and report concerns., Manuscript and field, Individual review, Claude subprocess via Python]
+    edges:
+      - [Lead reviewer, Reviewer, 38, Distribute manuscript to reviewers]
+      - [Reviewer, Lead reviewer, 85, Collect reviews for synthesis]
+- repo: stanford-oval/storm
+  revision: fb951af7744dab086e34962e9bc6fe878e145f83
+  path: README.md
+  title: Co-STORM
+  data:
+    signal: Source guide
+    line: 58
+    summary: A moderator and topic experts take turns exploring a question. A human can observe or steer the discussion.
+    question: How does the moderator surface information the discussion has missed?
+    tags:
+      Architecture: {Sequential: 58}
+      Task: {Literature review: 32}
+      Coordination: {Peer exchange: 58, Shared workspace: 68}
+      Human involvement: {Interactive: 62}
+      Framework: {DSPy: 70}
+      Evidence: {Paper link: 16, Implementation: 290}
+    roles:
+      - [Moderator, 61, Raise questions based on unused retrieved material., Retrieved information, New questions, Retrieval module]
+      - [Expert, 60, Ground responses and follow-up questions in external sources., Sources and conversation, Answers and questions, Language model and retrieval]
+      - [Human, 62, Observe the exchange or redirect it., Discussion, Optional intervention, Conversation interface]
+    edges:
+      - [Moderator, Expert, 61, Raise a question for discussion]
+      - [Human, Expert, 62, Steer the discussion]
+- repo: zou-group/virtual-lab
+  revision: 8a3a4fd9ccc0cd297bd523751e03bc9527c91832
+  path: README.md
+  title: Virtual Lab
+  data:
+    signal: Source guide
+    line: 10
+    summary: A human researcher sets an agenda for team discussions or asks one specialist to address a focused question.
+    question: Which decisions stay with the researcher and which go to the team?
+    tags:
+      Architecture: {Team discussion: 10}
+      Task: {Experimentation: 21}
+      Coordination: {Peer exchange: 10}
+      Human involvement: {Interactive: 10}
+      Framework: {Virtual Lab: 10}
+      Evidence: {Paper link: 12, Example: 23, Implementation: 23}
+    roles:
+      - [Researcher, 10, Choose a question and set the meeting agenda., Research objective, Meeting agenda, Meeting interface]
+      - [Team, 10, Discuss the agenda together., Shared question, Group discussion, Team meeting]
+      - [Specialist, 10, Address an individual task with the researcher., Focused question, Individual discussion, Individual meeting]
+    edges:
+      - [Researcher, Team, 10, Set a shared agenda]
+      - [Researcher, Specialist, 10, Assign a focused question]
+- repo: obra/superpowers
+  revision: 522986dabe61efd8bee711a6ffe30df679cf6195
+  path: skills/dispatching-parallel-agents/SKILL.md
+  title: Dispatching Parallel Agents
+  status: ranked
+  data:
+    signal: Source guide
+    line: 68
+    summary: Split independent problems across workers, then check for conflicting changes and run the full test suite.
+    question: Which tasks really can proceed without shared state?
+    caution: Tasks that change the same state may interfere with each other.
+    cautionLine: 129
+    tags:
+      Architecture: {Parallel: 68, Hierarchical: 79, Hybrid: 68}
+      Task: {Software testing: 84}
+      Coordination: {Central coordinator: 79}
+      Verification: {Automated tests: 84}
+      Evidence: {Example: 136, Failure discussion: 129}
+    roles:
+      - [Coordinator, 49, Divide tasks and integrate the results., Independent problems, Tested changes, Host delegation and test suite]
+      - [Worker, 87, Resolve one narrowly scoped task., Task prompt, Summary of changes, Host subagent tools]
+    edges:
+      - [Coordinator, Worker, 68, Dispatch independent tasks]
+      - [Worker, Coordinator, 81, Return summaries for integration]

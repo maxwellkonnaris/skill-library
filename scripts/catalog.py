@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
+import workflows
 
 from common import CODE_EXT, body_of, header_problems, parse_frontmatter, scan_text
 from discover import API, RAW, LINK, NOT_REPOS, relevance, tool_specific
@@ -52,6 +53,9 @@ def database(path):
         id TEXT, observed TEXT, revision TEXT, event TEXT, data TEXT, PRIMARY KEY(id, observed, event));
     CREATE TABLE IF NOT EXISTS runs(started TEXT PRIMARY KEY, finished TEXT, summary TEXT);
     CREATE TABLE IF NOT EXISTS trials(trial TEXT PRIMARY KEY, id TEXT, blob TEXT, data TEXT);
+    CREATE TABLE IF NOT EXISTS workflow_files (
+        repo TEXT COLLATE NOCASE, revision TEXT, path TEXT, version INTEGER, data TEXT, status TEXT,
+        PRIMARY KEY(repo,path));
     """)
     return db
 
@@ -148,7 +152,7 @@ def seed(db, cfg, explicit, errors):
     return sources, None if explicit else page
 
 
-def inventory(slug):
+def inventory(slug, all_files=False):
     try:
         meta = get(f"{API}/repos/{slug}")
     except urllib.error.HTTPError as err:
@@ -177,6 +181,8 @@ def inventory(slug):
         for f in tree["tree"]
         if f["type"] == "blob" and f.get("mode") not in ("120000", "160000")
     }
+    if all_files:
+        return info, tree["sha"], files
     groups = {p: [] for p in files if posixpath.basename(p) == "SKILL.md"}
     for path, sha in files.items():
         folder = posixpath.dirname(path)
@@ -364,6 +370,7 @@ def checks(text, files, cfg):
     portable = 100 - 40 * outside - 30 * bool(scripts) - 30 * bool(requirements or meta.get("allowed-tools"))
     return dict(
         version=VERSION,
+        workflow=workflows.detect(text) if not blocked and not problems else None,
         name=name,
         description=desc,
         category=category or "Other",
@@ -540,7 +547,8 @@ def snapshot(db):
         status=dict(Counter(r["status"] for r in rows)),
         benchmarked=sum(bool(r["benchmark"]) for r in rows),
     )
-    return {"summary": summary, "skills": rows}
+    profiles, summary["workflows"] = workflows.snapshot(db, rows)
+    return {"summary": summary, "skills": rows, "workflows": profiles}
 
 
 def search(data, query="", status="ranked", category="", copies=False, limit=20, offset=0):
@@ -606,7 +614,7 @@ def export(db, directory):
             ):
                 while block := source.read(1024 * 1024):
                     gz.write(block)
-    for name, obj in (("catalog", data), ("summary", data["summary"])):
+    for name, obj in (("catalog", data), ("summary", data["summary"]), ("workflows", data["workflows"])):
         (directory / f"{name}.json").write_text(
             json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf8"
         )
@@ -623,6 +631,8 @@ def export(db, directory):
         gzip.compress((directory / "catalog.json").read_bytes(), compresslevel=5, mtime=0)
     ).decode()
     page = Path(__file__).with_name("catalog.html").read_text(encoding="utf8")
+    explorer = Path(__file__).with_name("explorer.html").read_text(encoding="utf8")
+    page = page.replace("<!-- EXPLORER -->", explorer)
     (directory / "Skill-Catalog.html").write_text(page.replace("__GZIP__", bundle), encoding="utf8")
     with (directory / "SHA256SUMS").open("x") as file:
         for path in sorted(directory.iterdir()):
@@ -643,6 +653,11 @@ def serve(data, port):
                 q = dict(url.parse_qsl(parts.query, max_num_fields=12))
                 if parts.path == "/v1/summary":
                     result = data["summary"]
+                elif parts.path == "/v1/workflows":
+                    offset = max(0, int(q.pop("offset", 0)))
+                    limit = max(1, min(int(q.pop("limit", 20)), 100))
+                    rows = workflows.search(data["workflows"], q.pop("q", ""), q)
+                    result = dict(total=len(rows), offset=offset, workflows=rows[offset:offset + limit])
                 elif parts.path == "/v1/skills":
                     result = search(
                         data,
@@ -752,6 +767,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=ROOT / "catalog-data/index.sqlite3")
     sub = parser.add_subparsers(dest="command", required=True)
+    scan = sub.add_parser("scan-workflows", help="Read public source files without executing them")
+    scan.add_argument("--repo", action="append")
+    scan.add_argument("--query", help="GitHub repository search, independent of SKILL.md")
+    scan.add_argument("--indexed", action="store_true", help="Backfill the existing skill snapshot")
+    scan.add_argument("--documents", type=int, default=60)
+    scan.add_argument("--repos", type=int, default=8)
+    find = sub.add_parser("workflows")
+    find.add_argument("query", nargs="?", default="")
+    find.add_argument("--filter", action="append", default=[], metavar="FIELD=LABEL")
+    find.add_argument("--limit", type=int, default=20)
     crawl_args = sub.add_parser("crawl")
     group = crawl_args.add_mutually_exclusive_group()
     group.add_argument("--repo", action="append", help="Only inspect this owner/repo (repeatable)")
@@ -777,7 +802,7 @@ def main():
     bench.add_argument("--repeats", type=int, default=2)
     bench.add_argument("--seed", type=int, default=123)
     args = parser.parse_args()
-    if args.command != "crawl" and not args.db.is_file():
+    if args.command not in ("crawl", "scan-workflows") and not args.db.is_file():
         parser.error("No database. Run crawl first or provide --db.")
     args.db.parent.mkdir(parents=True, exist_ok=True)
     db = database(args.db)
@@ -785,6 +810,15 @@ def main():
         if min(args.repos or 0, args.documents or 0) < 0:
             parser.error("Negative limits are invalid")
         crawl(db, args, yaml.safe_load((ROOT / "discovery.yaml").read_text()))
+    elif args.command == "scan-workflows":
+        import sys
+        workflows.scan(db, args, sys.modules[__name__])
+    elif args.command == "workflows":
+        if any("=" not in f for f in args.filter):
+            parser.error("Use --filter FIELD=LABEL")
+        rows = workflows.search(snapshot(db)["workflows"], args.query,
+                                dict(f.split("=", 1) for f in args.filter))
+        print(json.dumps(dict(total=len(rows), workflows=rows[:max(0, args.limit)]), indent=2))
     elif args.command == "export":
         export(db, args.directory)
     elif args.command == "serve":

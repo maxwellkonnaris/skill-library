@@ -1,0 +1,1020 @@
+<style>
+  [hidden] {
+    display: none !important;
+  }
+  body {
+    background: #f7f8f5;
+    color: #183e35;
+  }
+  main {
+    max-width: 1410px;
+    padding: 0 clamp(16px, 4vw, 62px) 56px;
+  }
+  #nav {
+    display: flex;
+    gap: 26px;
+    border-bottom: 1px solid #cedbd4;
+    overflow: auto;
+    white-space: nowrap;
+  }
+  #nav button {
+    padding: 14px 0 12px;
+    background: none;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    font-size: 14px;
+    color: #50665e;
+    font-weight: 600;
+  }
+  #nav button[aria-pressed="true"] {
+    color: #086047;
+    border-color: #08785a;
+  }
+  #explore h1,
+  #team h1,
+  #compare h1 {
+    font-size: clamp(32px, 4vw, 44px);
+    margin: 26px 0 8px;
+  }
+  #explore h2,
+  #team h2,
+  #compare h2 {
+    font:
+      normal 28px/1.2 Georgia,
+      serif;
+    letter-spacing: -0.6px;
+  }
+  #explore h3,
+  #compare h3,
+  #team h3 {
+    font-size: 16px;
+    letter-spacing: -0.2px;
+    margin: 19px 0 8px;
+  }
+  #explore p,
+  #team p,
+  #compare p {
+    font-size: 14px;
+  }
+  #toolbar,
+  #advanced {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1fr auto auto;
+    align-items: end;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  #toolbar label,
+  #advanced label,
+  #team label {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+    color: #425e56;
+    font-weight: 600;
+  }
+  #toolbar :is(input, select, button),
+  #advanced select,
+  #team select {
+    font-size: 14px;
+    font-weight: 400;
+    padding: 10px;
+    height: 42px;
+    color: #17352f;
+  }
+  #advanced {
+    grid-template-columns: repeat(3, 1fr);
+    margin: 12px 0 0;
+    background: #eaf0eb;
+    padding: 14px;
+    border-radius: 12px;
+  }
+  #explore .countline {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin: 14px 0;
+    color: #526961;
+    font-size: 13px;
+  }
+  #explore .countline details {
+    margin: 0;
+    max-width: 680px;
+  }
+  #explore summary {
+    font-size: 13px;
+  }
+  #layout {
+    display: grid;
+    grid-template-columns: minmax(250px, 29%) 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  #picks,
+  #profile,
+  .paper {
+    background: white;
+    border: 1px solid #d5dfd8;
+    border-radius: 14px;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  #picks {
+    overflow: hidden;
+  }
+  #picks button.result {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid #e2e9e3;
+    border-radius: 0;
+    padding: 15px 18px;
+    color: #183e35;
+    overflow-wrap: anywhere;
+  }
+  #picks button.result[aria-pressed="true"] {
+    box-shadow: inset 4px 0 #127755;
+    background: #e1f0e7;
+  }
+  .result span,
+  .result b {
+    display: block;
+  }
+  .result b {
+    font-size: 15px;
+  }
+  .result small {
+    display: block;
+    margin: 4px 0;
+    color: #526a62;
+    font-size: 12px;
+  }
+  .eyebrow,
+  .tag {
+    font:
+      600 11px/1.5 system-ui,
+      sans-serif;
+    letter-spacing: 0.9px;
+    text-transform: uppercase;
+    color: #21674e;
+  }
+  .result .eyebrow {
+    font-size: 10px;
+    letter-spacing: 0.7px;
+    margin-bottom: 4px;
+  }
+  #profile,
+  .paper {
+    padding: clamp(15px, 2.2vw, 30px);
+  }
+  .between,
+  .chips,
+  .pages {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pages {
+    padding: 10px;
+    font-size: 12px;
+  }
+  .pages button,
+  .compact {
+    font-size: 13px;
+    padding: 7px 11px;
+  }
+  .chips {
+    justify-content: flex-start;
+    margin: 10px 0;
+    gap: 6px;
+  }
+  .chip {
+    background: #edf2f0;
+    padding: 4px 10px;
+    border-radius: 20px;
+    color: #34564a;
+    font-size: 12px;
+    text-decoration: none;
+  }
+  .chip:hover {
+    text-decoration: underline;
+  }
+  .sourceLink {
+    font-size: 13px;
+    text-underline-offset: 3px;
+  }
+  .accent,
+  .accent:hover {
+    color: white;
+    background: #11644d;
+    border-color: #11644d;
+  }
+  #profile .question {
+    margin-top: 12px;
+    font-family: Georgia, serif;
+    font-size: 18px;
+    line-height: 1.4;
+    color: #183e35;
+  }
+  #profile .diagram {
+    border-radius: 12px;
+    background:
+      radial-gradient(#cbded3 0.8px, transparent 0.8px) 0 0/15px 15px,
+      #f1f6f2;
+    border: 1px solid #dbe6de;
+    padding: 18px 14px;
+    margin: 9px 0;
+    display: grid;
+    gap: 9px;
+  }
+  .handoff {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(95px, 1.5fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
+  }
+  .handoff a {
+    font-size: 12px;
+    color: #356554;
+    text-align: center;
+    text-decoration: none;
+    position: relative;
+    line-height: 1.3;
+    padding: 0 2px 6px;
+    border-bottom: 1.5px solid #5c8c77;
+  }
+  .handoff a:after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: -4.5px;
+    width: 7px;
+    height: 7px;
+    border-top: 1.5px solid #5c8c77;
+    border-right: 1.5px solid #5c8c77;
+    transform: rotate(45deg);
+  }
+  .handoff a:hover {
+    text-decoration: underline;
+  }
+  .hub {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(82px, 1.35fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+  }
+  .hub > .node:first-child {
+    grid-column: 1;
+    grid-row: 1 / span var(--branches);
+  }
+  .hub .handoff {
+    grid-column: 2/4;
+    grid-template-columns: minmax(82px, 1.35fr) minmax(0, 1fr);
+  }
+  .hub .handoff a.back:after {
+    left: 0;
+    right: auto;
+    transform: rotate(-135deg);
+  }
+  .hub .handoff a.back {
+    border-bottom-style: dashed;
+  }
+  .node {
+    box-shadow: 0 2px 3px #1a4d3010;
+    border: 1px solid #a7c3b2;
+    padding: 11px 6px;
+    font-weight: 600;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .node[aria-pressed="true"] {
+    background: #166149;
+    color: white;
+    border-color: #166149;
+  }
+  .rolebox {
+    border: 1px solid #d5dfd8;
+    border-radius: 10px;
+    padding: 14px 17px;
+    margin-top: 8px;
+  }
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 10px 0 0;
+  }
+  .fields small,
+  .mini {
+    display: block;
+    font-size: 12px;
+    color: #60766d;
+  }
+  .fields div {
+    font-size: 13px;
+  }
+  .fact {
+    display: grid;
+    grid-template-columns: 32% 1fr;
+    gap: 10px;
+    align-items: baseline;
+    border-top: 1px solid #e1e8e3;
+    padding: 9px 0;
+    font-size: 13px;
+  }
+  .fact .chips {
+    margin: 0;
+  }
+  .note {
+    background: #f9f2de;
+    border-radius: 8px;
+    color: #664e20;
+    padding: 10px 14px;
+    font-size: 13px;
+    margin: 12px 0;
+  }
+  #compareBox {
+    display: grid;
+    gap: 12px;
+    margin-top: 20px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  }
+  #teamChoose {
+    max-width: 400px;
+    margin: 18px 0;
+  }
+  #rolesPlan {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+    gap: 12px;
+    margin: 14px 0 24px;
+  }
+  #rolesPlan h3 {
+    margin: 6px 0;
+  }
+  #rolesPlan .paper {
+    padding: 18px;
+  }
+  #rolesPlan select {
+    width: 100%;
+  }
+  #team .paper h3 {
+    margin: 3px 0;
+  }
+  #team .paper {
+    margin-bottom: 10px;
+  }
+  #explore a:hover,
+  #team a:hover,
+  #compare a:hover {
+    text-decoration: underline;
+  }
+  @media (max-width: 920px) {
+    #toolbar {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    #toolbar label:first-child {
+      grid-column: span 2;
+    }
+    #layout {
+      grid-template-columns: minmax(210px, 32%) 1fr;
+    }
+    .fields {
+      grid-template-columns: 1fr;
+    }
+    .node {
+      font-size: 12px;
+    }
+  }
+  @media (max-width: 710px) {
+    #layout {
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    #picks .resultList {
+      max-height: 236px;
+      overflow: auto;
+    }
+    #toolbar,
+    #advanced {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    #nav {
+      gap: 10px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    #nav button {
+      font-size: 12px;
+    }
+    #profile .diagram {
+      padding: 12px 7px;
+    }
+    #toolbar > button:last-child {
+      grid-column: 1/-1;
+      height: 32px;
+      padding: 4px;
+    }
+    .handoff {
+      gap: 6px;
+      grid-template-columns: 1fr 1.05fr 1fr;
+    }
+    .handoff a {
+      font-size: 11px;
+    }
+    .fact {
+      grid-template-columns: 1fr;
+      gap: 3px;
+    }
+    #date {
+      font-size: 11px;
+    }
+    #profile {
+      scroll-margin-top: 10px;
+    }
+  }
+</style>
+<nav id="nav" aria-label="Catalog views">
+  <button data-tab="explore" aria-pressed="true">Workflows</button>
+  <button data-tab="library">Skill index</button>
+  <button data-tab="team">Suggested teams</button>
+  <button data-tab="compare" id="compareTab">Compare (0)</button>
+</nav>
+<div id="explore">
+  <h1>Explore agent workflows</h1>
+  <p>See who does what, follow the handoffs and check the original instructions.</p>
+  <div id="toolbar">
+    <label
+      >Search workflows<input id="wq" type="search" placeholder="Try Arbor, replication or reviewer"
+    /></label>
+  </div>
+  <div id="advanced" hidden></div>
+  <div class="countline">
+    <span id="wc" aria-live="polite">Reading the snapshot…</span>
+    <details>
+      <summary>Coverage and evidence</summary>
+      <p id="coverageText"></p>
+      <p>
+        Source guides summarize pinned instructions. Automatic labels are clues from individual files. A
+        mention can describe a tool or an example. A dispatch cue may be conditional. Neither proves
+        execution. Hybrid combines multiple architecture labels. Unknown means the inspected material did not
+        establish an answer.
+      </p>
+      <p>
+        Links open untrusted third-party files on GitHub. Read them before using any instructions. Review
+        status may reflect missing files or licensing uncertainty. No workflow was run or benchmarked here.
+      </p>
+    </details>
+  </div>
+  <div id="layout">
+    <div id="picks"></div>
+    <div id="profile"></div>
+  </div>
+</div>
+<div id="compare" hidden>
+  <h1>Compare workflows</h1>
+  <p>Select up to three profiles to compare their roles, handoffs and scientific evidence.</p>
+  <div id="compareBox"></div>
+</div>
+<div id="team" hidden>
+  <h1>Suggested teams</h1>
+  <p>
+    Start with a scientific question. Compare documented workflows with a possible combination of individual
+    skills.
+  </p>
+  <label id="teamChoose">Research task<select id="taskChoice"></select></label>
+  <h2>Related workflows</h2>
+  <p>Source guides and automatic matches for this task.</p>
+  <div id="teamMatches"></div>
+  <h2>Proposed combination</h2>
+  <p>
+    These role assignments are suggestions. Compatibility and performance are untested. No agents will run.
+  </p>
+  <div id="rolesPlan"></div>
+</div>
+<script>
+  function openExplorer(records, skills, stats) {
+    const selected = new Set(),
+      filters = {},
+      perPage = 9;
+    let hits = [],
+      active = null,
+      start = 0;
+    const groups = [
+      "Task",
+      "Architecture",
+      "Role",
+      "Coordination",
+      "Verification",
+      "Human involvement",
+      "Framework",
+      "Evidence",
+      "kind",
+      "signal",
+    ];
+    const names = { kind: "File type", signal: "Source type" };
+    const labels = (r, k) =>
+      k === "Role"
+        ? r.roles.map((a) => a[0])
+        : k === "kind" || k === "signal"
+          ? [r[k]]
+          : Object.keys(r.tags[k] || {});
+    const normalize = (t) => t.toLowerCase().replace(/[-_]+/g, " ");
+    const searchText = new Map(
+      records.map((r) => [
+        r,
+        normalize(
+          [
+            r.name,
+            r.repo,
+            r.path,
+            r.summary || "",
+            ...r.keywords,
+            ...groups.flatMap((k) => labels(r, k)),
+          ].join(" "),
+        ),
+      ]),
+    );
+    function button(box, name, action, cls = "compact") {
+      const b = el(box, "button", name, cls);
+      b.onclick = action;
+      return b;
+    }
+    function link(parent, text, href, cls = "sourceLink") {
+      if (!/^https:\/\/github\.com\//.test(href)) return el(parent, "span", text);
+      const a = el(parent, "a", text, cls);
+      a.href = href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      return a;
+    }
+    function ref(parent, r, num, text, cls) {
+      const cell = r.kind === "Notebook",
+        suffix = cell ? " · cell " + num : "";
+      const a = link(
+        parent,
+        (text || "Line " + num + " ↗") + suffix,
+        r.source + (num && !cell ? "#L" + num : ""),
+        cls,
+      );
+      a.title = r.path + (cell ? " · cell " : " · line ") + num;
+      return a;
+    }
+    function tab(id) {
+      for (const b of $("nav").children) {
+        const yes = b.dataset.tab === id;
+        $(b.dataset.tab).hidden = !yes;
+        b.setAttribute("aria-pressed", yes);
+      }
+      if (id === "compare") comparison();
+      if (id === "team") teams();
+      window.scrollTo(0, 0);
+    }
+    for (const b of $("nav").children) b.onclick = () => tab(b.dataset.tab);
+    const s = stats.workflows;
+    $("coverageText").textContent =
+      fmt(s.guides) +
+      " manually mapped source guides. The workflow scanner read " +
+      fmt(s.skill_reads) +
+      " skill files and " +
+      fmt(s.additional_reads - s.skill_reads) +
+      " other files." +
+      (s.scanned_skills
+        ? " The regular crawler also analyzed " +
+          fmt(s.scanned_skills) +
+          " skill records. There may be overlap."
+        : "") +
+      " The full index has " +
+      fmt(stats.paths) +
+      " skill paths. Coverage is partial. File size limits, unavailable sources and scanning budgets can leave gaps.";
+    for (const [i, k] of groups.entries()) {
+      const label = el($(i < 3 ? "toolbar" : "advanced"), "label", names[k] || k);
+      const select = el(label, "select");
+      select.add(
+        new Option(
+          {
+            Task: "All tasks",
+            Architecture: "All architectures",
+            Role: "All roles",
+            Framework: "All frameworks",
+            kind: "All file types",
+            signal: "All source types",
+          }[k] || "Any",
+          "",
+        ),
+      );
+      for (const v of [...new Set(records.flatMap((r) => labels(r, k)))].sort()) select.add(new Option(v, v));
+      select.onchange = refresh;
+      filters[k] = select;
+    }
+    const more = button($("toolbar"), "More filters", () => {
+      $("advanced").hidden = !$("advanced").hidden;
+      more.setAttribute("aria-expanded", !$("advanced").hidden);
+      updateFilterLabel();
+    });
+    more.setAttribute("aria-expanded", "false");
+    function reset() {
+      for (const s of Object.values(filters)) s.value = "";
+      $("wq").value = "";
+      refresh();
+    }
+    button($("toolbar"), "Reset", reset);
+    $("wq").oninput = refresh;
+    function updateFilterLabel() {
+      const advancedCount = groups.slice(3).filter((k) => filters[k].value).length;
+      more.textContent =
+        ($("advanced").hidden ? "More filters" : "Fewer filters") +
+        (advancedCount ? " (" + advancedCount + ")" : "");
+    }
+    function refresh() {
+      updateFilterLabel();
+      const terms = normalize($("wq").value).trim().split(/\s+/);
+      hits = records.filter(
+        (r) =>
+          terms.every((t) => searchText.get(r).includes(t)) &&
+          groups.every((k) => !filters[k].value || labels(r, k).includes(filters[k].value)),
+      );
+      start = 0;
+      active = hits[0];
+      render();
+    }
+    function show(r) {
+      active = r;
+      for (const [i, b] of [...$("picks").querySelectorAll(".result")].entries())
+        b.setAttribute("aria-pressed", hits[start + i] === active);
+      detail();
+      if (matchMedia("(max-width:710px)").matches) $("profile").scrollIntoView({ block: "start" });
+    }
+    function render() {
+      const list = $("picks");
+      list.replaceChildren();
+      $("wc").textContent =
+        fmt(hits.length) +
+        " of " +
+        fmt(records.length) +
+        " profiles · " +
+        hits.filter((r) => r.summary).length +
+        " source guides";
+      const box = el(list, "div", null, "resultList");
+      for (const r of hits.slice(start, start + perPage)) {
+        const b = button(box, "", () => show(r), "result");
+        b.setAttribute("aria-pressed", active === r);
+        el(b, "span", r.signal + " · " + r.kind, "eyebrow");
+        el(b, "b", r.name);
+        el(b, "small", r.repo);
+        el(
+          b,
+          "span",
+          labels(r, "Task").slice(0, 2).join(" · ") ||
+            labels(r, "Architecture").slice(0, 2).join(" · ") ||
+            "Inspect source",
+          "mini",
+        );
+      }
+      if (hits.length > perPage) {
+        const foot = el(list, "div", null, "pages");
+        function move(n) {
+          start += n;
+          active = hits[start];
+          render();
+          list.scrollIntoView({ block: "nearest" });
+        }
+        button(foot, "Previous", () => move(-perPage)).disabled = !start;
+        el(foot, "span", 1 + start / perPage + " / " + Math.ceil(hits.length / perPage));
+        button(foot, "Next", () => move(perPage)).disabled = start + perPage >= hits.length;
+      }
+      if (!hits.length) {
+        el(box, "p", "No matches. Try fewer filters.").style.padding = "12px";
+        $("profile").replaceChildren();
+        button($("profile"), "Clear filters", reset);
+        return;
+      }
+      detail();
+    }
+    function tags(box, r, k) {
+      const group = el(box, "div", null, "chips");
+      for (const [key, n] of Object.entries(r.tags[k] || {})) ref(group, r, n, key, "chip");
+      if (!group.childElementCount) el(group, "span", "Unknown", "mini");
+    }
+    function fact(box, title) {
+      const row = el(box, "div", null, "fact");
+      el(row, "strong", title);
+      return el(row, "div");
+    }
+    function evidence(box, r) {
+      el(box, "h3", "Scientific evidence");
+      el(
+        box,
+        "p",
+        "Links show what the source reports. No performance claim has been verified here.",
+        "mini",
+      );
+      const e = r.tags.Evidence || {};
+      const fields = {
+        "Paper or preprint": ["Paper link"],
+        Implementation: ["Implementation"],
+        "Worked example": ["Example"],
+        Benchmark: ["Benchmark"],
+        "Single-agent baseline": ["Single-agent baseline"],
+        "Cost control": ["Cost control"],
+        "Independent reproduction": ["Independent reproduction"],
+        "Failure cases": ["Failure discussion"],
+        "Other checks": ["Verification checklist", "Test limits"],
+      };
+      for (const [title, keys] of Object.entries(fields)) {
+        const row = fact(box, title),
+          found = keys.find((key) => e[key]);
+        if (found) ref(row, r, e[found], r.summary ? found + " ↗" : "Mention ↗");
+        else el(row, "span", "Unknown", "mini");
+      }
+    }
+    function compareButton(box, r) {
+      const on = selected.has(r);
+      const b = button(
+        box,
+        on ? "Remove from comparison" : selected.size >= 3 ? "Comparison full" : "+ Compare",
+        () => {
+          if (on) selected.delete(r);
+          else if (selected.size < 3) selected.add(r);
+          $("compareTab").textContent = "Compare (" + selected.size + ")";
+          detail();
+          comparison();
+        },
+        on ? "compact" : "compact accent",
+      );
+      b.disabled = !on && selected.size >= 3;
+    }
+    function graph(box, r) {
+      el(box, "h3", r.summary ? "How the work moves" : "Roles and possible links");
+      if (!r.roles.length) {
+        el(box, "p", "No named roles were extracted. Check the source before inferring a team.");
+        return;
+      }
+      el(
+        box,
+        "p",
+        r.edges.length
+          ? r.summary
+            ? "Select a role to inspect it. Each arrow links to the source for that handoff."
+            : "Select a node or follow an arrow to inspect the source. Nodes can be tools or processing steps as well as agents."
+          : "Role cues only. The scan found no explicit handoff between them.",
+      );
+      const graph = el(box, "div", null, "diagram"),
+        nodes = [],
+        covered = new Set(),
+        panel = el(box, "div", null, "rolebox");
+      function node(parent, name) {
+        const b = button(parent, name, () => choose(name), "node");
+        nodes.push([name, b]);
+        covered.add(name);
+      }
+      const lead = r.edges[0]?.[0];
+      if (lead && r.edges.length > 1 && r.edges.every(([a, b]) => a === lead || b === lead)) {
+        const hub = el(graph, "div", null, "hub");
+        const partners = [...new Set(r.edges.map(([a, b]) => (a === lead ? b : a)))];
+        hub.style.setProperty("--branches", partners.length);
+        node(hub, lead);
+        for (const partner of partners) {
+          const row = el(hub, "div", null, "handoff"),
+            paths = el(row, "div");
+          paths.style.display = "grid";
+          paths.style.gap = "12px";
+          for (const [a, b, n, what] of r.edges.filter(([a, b]) => a === partner || b === partner)) {
+            const arrow = ref(paths, r, n, what, a === lead ? "arrow" : "arrow back");
+            arrow.setAttribute("aria-label", a + " to " + b + " — " + what);
+          }
+          node(row, partner);
+        }
+      } else
+        for (const [a, b, n, what] of r.edges) {
+          const row = el(graph, "div", null, "handoff");
+          node(row, a);
+          ref(row, r, n, what, "arrow");
+          node(row, b);
+        }
+      const others = r.roles.filter(([name]) => !covered.has(name));
+      if (others.length) {
+        const row = el(graph, "div", null, "chips");
+        for (const [name] of others) node(row, name);
+      }
+      function choose(name) {
+        const [, n, duty, input, output, tools] = r.roles.find((a) => a[0] === name);
+        for (const [x, b] of nodes) b.setAttribute("aria-pressed", x === name);
+        panel.replaceChildren();
+        const top = el(panel, "div", null, "between");
+        el(top, "strong", name);
+        ref(top, r, n, "View instructions ↗");
+        el(
+          panel,
+          "p",
+          duty ||
+            "Possible role from the source text. Check the linked lines for instructions and responsibilities.",
+        );
+        const fields = el(panel, "div", null, "fields");
+        for (const [k, v] of [
+          ["Input", input],
+          ["Output", output],
+          ["Tools", tools],
+        ]) {
+          const col = el(fields, "div");
+          el(col, "small", k);
+          el(col, "span", v || "Unknown");
+        }
+        for (const [field, num] of Object.entries(r.pointers?.[name] || {}))
+          ref(el(panel, "div"), r, num, "Inspect " + field.replaceAll("_", " ") + " ↗");
+        for (const [a, b, num, what] of r.edges.filter(([a, b]) => a === name || b === name)) {
+          const line = el(panel, "div", null, "mini");
+          line.style.marginTop = "7px";
+          ref(line, r, num, a + " → " + b + " · " + what + " ↗");
+        }
+      }
+      choose(r.roles[0][0]);
+    }
+    function detail() {
+      const r = active,
+        box = $("profile");
+      box.replaceChildren();
+      if (!r) return;
+      const h = el(box, "div", null, "between");
+      el(h, "span", r.signal + " · " + r.kind, "eyebrow");
+      compareButton(h, r);
+      el(box, "h2", r.name);
+      ref(box, r, r.line, r.repo + " ↗");
+      if (r.status.toLowerCase() === "review")
+        el(box, "div", "Needs review · Check missing files and licensing before use.", "note");
+      if (r.summary) el(box, "p", r.summary);
+      else {
+        el(box, "p", r.path, "mini");
+        el(
+          box,
+          "p",
+          {
+            "Dispatch cue":
+              "A line appears to delegate work. Check whether the instruction applies to this task.",
+            Mention: "This file mentions agents. It may describe a technique without using it.",
+            "Link cue": "The scanner found a possible dependency. Confirm the endpoints in context.",
+            Resource: "This file may support an agent workflow. Its role is unverified.",
+          }[r.signal],
+        );
+      }
+      tags(box, r, "Architecture");
+      if (r.question) el(box, "p", r.question, "question");
+      graph(box, r);
+      if (r.caution) {
+        const note = el(box, "div", r.caution + " ", "note");
+        ref(note, r, r.cautionLine, "Context ↗");
+      }
+      el(box, "h3", "Workflow details");
+      for (const k of ["Task", "Coordination", "Verification", "Human involvement", "Framework"])
+        tags(fact(box, k), r, k);
+      evidence(box, r);
+      const source = fact(box, "Pinned source");
+      link(source, r.path + " · " + r.revision.slice(0, 8) + " ↗", r.source);
+      el(box, "p", "Source status · " + r.status + ". Inspect before use.", "mini");
+      const siblings = records.filter(
+        (x) => x !== r && x.repo.toLowerCase() === r.repo.toLowerCase() && x.revision === r.revision,
+      );
+      if (siblings.length) {
+        const group = el(box, "details");
+        el(group, "summary", "Other files at this revision (" + siblings.length + ")");
+        for (const x of siblings) button(el(group, "div"), x.path, () => jump(x));
+      }
+    }
+    function jump(r) {
+      tab("explore");
+      reset();
+      start = Math.floor(hits.indexOf(r) / perPage) * perPage;
+      active = r;
+      render();
+      $("layout").scrollIntoView();
+    }
+    function comparison() {
+      const box = $("compareBox");
+      box.replaceChildren();
+      if (!selected.size) {
+        button(box, "Browse workflows", () => tab("explore"));
+        return;
+      }
+      for (const r of selected) {
+        const col = el(box, "div", null, "paper");
+        el(col, "div", r.signal, "eyebrow");
+        el(col, "h2", r.name);
+        ref(col, r, r.line, r.repo + " ↗");
+        const actions = el(col, "div", null, "chips");
+        button(actions, "Open", () => jump(r));
+        compareButton(actions, r);
+        if (r.summary) el(col, "p", r.summary);
+        for (const k of groups.slice(0, 7)) {
+          el(col, "h3", k);
+          if (k === "Role") {
+            const group = el(col, "div", null, "chips");
+            for (const [name, n] of r.roles) ref(group, r, n, name, "chip");
+            if (!r.roles.length) el(group, "span", "Unknown", "mini");
+          } else tags(col, r, k);
+        }
+        el(col, "h3", "Handoffs");
+        if (!r.edges.length) el(col, "p", "Unknown");
+        for (const [a, b, n, what] of r.edges) ref(el(col, "div"), r, n, a + " → " + b + " · " + what);
+        evidence(col, r);
+      }
+    }
+
+    const plans = {
+      "Statistical analysis": [
+        ["Design reviewer", "experimental-design", "Check units, sampling and confounding."],
+        ["Analyst", "statistical-analysis", "Specify the estimand and fit the analysis."],
+        ["Figure reviewer", "scientific-visualization", "Check that figures show the right quantities."],
+        ["Critic", "peer-review", "Challenge the interpretation and uncertainty."],
+      ],
+      "Hypothesis generation": [
+        ["Evidence researcher", "literature-review", "Collect competing findings."],
+        ["Hypothesis lead", "hypothesis-generation", "State falsifiable alternatives."],
+        ["Critic", "scientific-critical-thinking", "Find evidence that distinguishes the alternatives."],
+      ],
+      Experimentation: [
+        ["Hypothesis lead", "hypothesis-generation", "Define the predictions to test."],
+        ["Designer", "experimental-design", "Identify controls, units and measurements."],
+        ["Power analyst", "statistical-power", "Check precision under stated assumptions."],
+        ["Reviewer", "peer-review", "Challenge the plan before collecting data."],
+      ],
+      "Literature review": [
+        ["Researcher", "literature-review", "Screen sources and collect evidence."],
+        ["Citation checker", "citation-management", "Check each reference and identifier."],
+        ["Critic", "scientific-critical-thinking", "Inspect evidence quality and contradictions."],
+      ],
+      Replication: [
+        [
+          "Analyst",
+          "statistical-analysis",
+          "Reconstruct the analysis independently from a frozen specification.",
+        ],
+        ["Code reviewer", "critical-code-reviewer", "Trace logic and dependencies."],
+        ["Reviewer", "peer-review", "Explain discrepancies before interpreting agreement."],
+      ],
+      "Peer review": [
+        ["Methods reviewer", "statistical-analysis", "Audit inference and model assumptions."],
+        ["Citation checker", "citation-management", "Trace key claims to primary sources."],
+        ["Lead reviewer", "peer-review", "Synthesize findings while retaining dissent."],
+      ],
+    };
+    for (const task of Object.keys(plans)) $("taskChoice").add(new Option(task, task));
+    $("taskChoice").onchange = teams;
+    function teams() {
+      const task = $("taskChoice").value,
+        box = $("rolesPlan"),
+        matches = $("teamMatches");
+      box.replaceChildren();
+      matches.replaceChildren();
+      const related = records.filter((r) => labels(r, "Task").includes(task));
+      if (!related.length) el(matches, "p", "No matching workflow in this snapshot.");
+      for (const r of related.slice(0, 4)) {
+        const row = el(matches, "div", null, "paper between");
+        el(row, "strong", r.name + " · " + r.signal);
+        button(row, "View workflow", () => jump(r));
+      }
+      const available = skills.filter(
+        (r) => r.status === "ranked" && r.source.startsWith("https://github.com/"),
+      );
+      for (const [role, key, why] of plans[task]) {
+        const card = el(box, "div", null, "paper");
+        el(card, "div", "Suggested role", "eyebrow");
+        el(card, "h3", role);
+        el(card, "p", why);
+        const options = available
+          .filter((r) => r.name === key)
+          .sort(
+            (a, b) =>
+              Number(b.repo.toLowerCase() === "k-dense-ai/scientific-agent-skills") -
+              Number(a.repo.toLowerCase() === "k-dense-ai/scientific-agent-skills"),
+          );
+        if (!options.length) {
+          el(card, "p", "No ranked match for " + key + " in this snapshot.");
+          continue;
+        }
+        const label = el(card, "label", key),
+          choice = el(label, "select"),
+          whyThis = el(card, "div");
+        for (const [i, o] of options.entries()) choice.add(new Option(o.repo, String(i)));
+        choice.onchange = () => {
+          const skill = options[Number(choice.value)];
+          whyThis.replaceChildren();
+          el(whyThis, "p", skill.description.slice(0, 210) + (skill.description.length > 210 ? "…" : ""));
+          link(whyThis, "Inspect skill ↗", skill.source);
+        };
+        choice.onchange();
+      }
+    }
+    const bySource = new Map(records.map((r) => [r.source.toLowerCase(), r]));
+    window.showProfileLink = (box, r) => {
+      const target = bySource.get(r.source.toLowerCase());
+      if (target) button(box, "Explore workflow", () => jump(target));
+    };
+    refresh();
+  }
+</script>

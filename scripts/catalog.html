@@ -10,6 +10,8 @@
 </style>
 <main>
 <header><span class="brand"><svg aria-hidden="true" width="33" height="33" viewBox="0 0 36 36" fill="none" stroke="white" stroke-width="1.8"><circle cx="18" cy="18" r="11"/><path d="M23 12l-3 8-8 4 4-9z"/></svg>Skill Finder</span><span id="date">Local snapshot</span></header>
+<!-- EXPLORER -->
+<div id="library" hidden>
 <h1>Public skill index</h1>
 <p>Find reusable instructions, compare their sources and see what needs a closer look.</p>
 <div id="stats" aria-live="polite">Opening the catalog…</div>
@@ -27,6 +29,7 @@
 <div class="line"><span id="count" aria-live="polite"></span><label><input type="checkbox" id="copies"> Include duplicate bundles</label></div>
 <div id="rows"></div><div class="foot"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div>
 <p id="error"></p>
+</div>
 </main>
 <script id="data" type="application/octet-stream">__GZIP__</script>
 <script>
@@ -42,6 +45,7 @@ function entry(r){
  const main=el(card,"div");el(main,"h2",r.name);
  el(main,"div",[r.repo,r.category,r.license,r.status,r.copies>1?fmt(r.copies)+" copies":""].filter(Boolean).join(" · "),"meta");
  el(main,"p",r.description||"No description available.");
+ window.showProfileLink(main,r);
  const details=el(main,"details");el(details,"summary","Checks and source");
  const panel=el(details,"section");
  if(r.version){
@@ -62,9 +66,10 @@ function entry(r){
 async function start(){
  const encoded=atob($("data").textContent.trim());
  const stream=new Blob([Uint8Array.from(encoded,c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"));
- const {summary:s,skills}=await new Response(stream).json();
+ const {summary:s,skills,workflows}=await new Response(stream).json();
+ openExplorer(workflows,skills,s);
  $("stats").replaceChildren();
- $("date").textContent="Snapshot · "+s.generated.slice(0,10);
+ $("date").textContent="Snapshot · "+new Date(s.generated).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"});
  for(const [n,label] of [[s.inspected,"Repositories inspected"],[s.paths,"Skill paths"],[s.assessed,"Instructions assessed"],[s.ranked_distinct,"Distinct ranked bundles"]]){
  const tile=el($("stats"),"div");el(tile,"b",fmt(n));el(tile,"span",label);}
  $("coverage").textContent=fmt(s.repositories)+" candidate repositories · "+fmt(s.queued)+" queued · "+fmt(s.repository_errors)+" repository errors · "+fmt(s.benchmarked)+" entries with benchmarks.";
@@ -98,5 +103,5 @@ async function start(){
  for(const id of ["prev","next"])$(id).onclick=()=>{page+=id==="prev"?-1:1;render();$("q").scrollIntoView();};
  update();
 }
-start().catch(()=>{$("stats").textContent="Unable to read this snapshot. Use a current browser with gzip stream support or open the CSV export.";});
+start().catch(()=>{$("wc").textContent="Unable to read this snapshot. Use a current browser with gzip stream support or open the JSON export.";});
 </script></html>
