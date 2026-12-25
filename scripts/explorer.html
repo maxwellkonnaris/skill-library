@@ -490,7 +490,7 @@
   </p>
   <label id="teamChoose">Research task<select id="taskChoice"></select></label>
   <h2>Related workflows</h2>
-  <p>Source guides and automatic matches for this task.</p>
+  <p id="teamContext">Source guides and automatic matches for this task.</p>
   <div id="teamMatches"></div>
   <h2>Proposed combination</h2>
   <p>
@@ -517,15 +517,28 @@
       "Evidence",
       "kind",
       "signal",
+      "diagram",
     ];
-    const names = { kind: "File type", signal: "Source type" };
+    const names = { kind: "File type", signal: "Source type", diagram: "Diagram" };
     const labels = (r, k) =>
       k === "Role"
         ? r.roles.map((a) => a[0])
-        : k === "kind" || k === "signal"
+        : k === "kind" || k === "signal" || k === "diagram"
           ? [r[k]]
           : Object.keys(r.tags[k] || {});
     const normalize = (t) => t.toLowerCase().replace(/[-_]+/g, " ");
+    function queryTerms(q) {
+      const { stop, aliases } = stats.workflows.query;
+      const words = q
+        .toLowerCase()
+        .replace(/\b(?:multiple|multi)[\s_-]*agents?\b/g, "multiagent")
+        .split(/[\s\-_?!,;:]+/)
+        .filter(Boolean);
+      const terms = words
+        .filter((w) => !stop.includes(w))
+        .map((w) => (Object.hasOwn(aliases, w) ? aliases[w] : w));
+      return terms.length ? terms : words;
+    }
     const searchText = new Map(
       records.map((r) => [
         r,
@@ -573,7 +586,7 @@
         b.setAttribute("aria-pressed", yes);
       }
       if (id === "compare") comparison();
-      if (id === "team") teams();
+      if (id === "team") teams(true);
       window.scrollTo(0, 0);
     }
     for (const b of $("nav").children) b.onclick = () => tab(b.dataset.tab);
@@ -634,11 +647,12 @@
     }
     function refresh() {
       updateFilterLabel();
-      const terms = normalize($("wq").value).trim().split(/\s+/);
+      const terms = queryTerms($("wq").value);
       hits = records.filter(
         (r) =>
-          terms.every((t) => searchText.get(r).includes(t)) &&
-          groups.every((k) => !filters[k].value || labels(r, k).includes(filters[k].value)),
+          terms.every((t) =>
+            t === "multiagent" ? r.keywords.includes("multi-agent") : searchText.get(r).includes(t),
+          ) && groups.every((k) => !filters[k].value || labels(r, k).includes(filters[k].value)),
       );
       start = 0;
       active = hits[0];
@@ -762,7 +776,7 @@
         r.edges.length
           ? r.summary
             ? "Select a role to inspect it. Each arrow links to the source for that handoff."
-            : "Select a node or follow an arrow to inspect the source. Nodes can be tools or processing steps as well as agents."
+            : "Follow an arrow to inspect its source. Caller means the invoking role was unspecified. Nodes can also be tools or processing steps."
           : "Role cues only. The scan found no explicit handoff between them.",
       );
       const graph = el(box, "div", null, "diagram"),
@@ -834,7 +848,7 @@
           ref(line, r, num, a + " → " + b + " · " + what + " ↗");
         }
       }
-      choose(r.roles[0][0]);
+      choose(r.edges[0]?.[1] && !r.summary ? r.edges[0][1] : r.roles[0][0]);
     }
     function detail() {
       const r = active,
@@ -850,6 +864,7 @@
         el(box, "div", "Needs review · Check missing files and licensing before use.", "note");
       if (r.summary) el(box, "p", r.summary);
       else {
+        el(box, "strong", r.diagram, "mini");
         el(box, "p", r.path, "mini");
         el(
           box,
@@ -964,15 +979,26 @@
       ],
     };
     for (const task of Object.keys(plans)) $("taskChoice").add(new Option(task, task));
-    $("taskChoice").onchange = teams;
-    function teams() {
+    $("taskChoice").onchange = () => teams(false);
+    function teams(followSearch) {
+      const scoped = followSearch && ($("wq").value.trim() || Object.values(filters).some((s) => s.value));
+      const terms = scoped ? queryTerms($("wq").value).filter((t) => t !== "multiagent") : [];
+      const tasks = Object.keys(plans);
+      const preferred =
+        tasks.find((t) => t === filters.Task.value) ||
+        tasks.find((t) => terms.some((term) => normalize(t).includes(term))) ||
+        hits.flatMap((r) => labels(r, "Task")).find((t) => tasks.includes(t));
+      if (scoped && preferred) $("taskChoice").value = preferred;
       const task = $("taskChoice").value,
         box = $("rolesPlan"),
         matches = $("teamMatches");
       box.replaceChildren();
       matches.replaceChildren();
-      const related = records.filter((r) => labels(r, "Task").includes(task));
-      if (!related.length) el(matches, "p", "No matching workflow in this snapshot.");
+      const related = (scoped ? hits : records).filter((r) => labels(r, "Task").includes(task));
+      $("teamContext").textContent = scoped
+        ? "Based on your workflow search and filters. Change the research task to browse the full index."
+        : "Source guides and automatic matches for this task.";
+      if (!related.length) el(matches, "p", "No matching workflow for this task and selection.");
       for (const r of related.slice(0, 4)) {
         const row = el(matches, "div", null, "paper between");
         el(row, "strong", r.name + " · " + r.signal);
@@ -981,17 +1007,49 @@
       const available = skills.filter(
         (r) => r.status === "ranked" && r.source.startsWith("https://github.com/"),
       );
-      for (const [role, key, why] of plans[task]) {
+      const context = terms.filter((t) => !normalize(task).includes(t) && t.length > 2);
+      const plan = [...plans[task]];
+      if (scoped && related.length) {
+        const tags = new Set(related.flatMap((r) => [...labels(r, "Verification"), ...labels(r, "Task")]));
+        const extras = [
+          [
+            "Replication",
+            "Replication reviewer",
+            "critical-code-reviewer",
+            "Check implementation details that can block a rerun.",
+          ],
+          [
+            "Visualization",
+            "Figure reviewer",
+            "scientific-visualization",
+            "Validate the presentation of estimates and uncertainty.",
+          ],
+          ["Critique", "Critic", "scientific-critical-thinking", "Challenge assumptions and conclusions."],
+          [
+            "Literature review",
+            "Evidence researcher",
+            "literature-review",
+            "Assess the evidence behind the proposed analysis.",
+          ],
+        ];
+        for (const [cue, ...assignment] of extras) {
+          if (tags.has(cue) && !plan.some(([role, key]) => role === assignment[0] || key === assignment[1]))
+            plan.push(assignment);
+        }
+      }
+      for (const [role, key, why] of plan) {
         const card = el(box, "div", null, "paper");
         el(card, "div", "Suggested role", "eyebrow");
         el(card, "h3", role);
         el(card, "p", why);
+        const relevance = (r) => context.filter((term) => normalize(r.description).includes(term)).length;
         const options = available
           .filter((r) => r.name === key)
           .sort(
             (a, b) =>
+              relevance(b) - relevance(a) ||
               Number(b.repo.toLowerCase() === "k-dense-ai/scientific-agent-skills") -
-              Number(a.repo.toLowerCase() === "k-dense-ai/scientific-agent-skills"),
+                Number(a.repo.toLowerCase() === "k-dense-ai/scientific-agent-skills"),
           );
         if (!options.length) {
           el(card, "p", "No ranked match for " + key + " in this snapshot.");

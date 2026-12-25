@@ -11,6 +11,7 @@ import os
 import posixpath
 import re
 import sqlite3
+import sys
 import time
 import urllib.error
 import urllib.parse as url
@@ -370,6 +371,7 @@ def checks(text, files, cfg):
     portable = 100 - 40 * outside - 30 * bool(scripts) - 30 * bool(requirements or meta.get("allowed-tools"))
     return dict(
         version=VERSION,
+        workflow_version=workflows.VERSION,
         workflow=workflows.detect(text) if not blocked and not problems else None,
         name=name,
         description=desc,
@@ -657,7 +659,7 @@ def serve(data, port):
                     offset = max(0, int(q.pop("offset", 0)))
                     limit = max(1, min(int(q.pop("limit", 20)), 100))
                     rows = workflows.search(data["workflows"], q.pop("q", ""), q)
-                    result = dict(total=len(rows), offset=offset, workflows=rows[offset:offset + limit])
+                    result = dict(total=len(rows), offset=offset, workflows=rows[offset : offset + limit])
                 elif parts.path == "/v1/skills":
                     result = search(
                         data,
@@ -783,6 +785,9 @@ def main():
     group.add_argument("--resume", action="store_true", help="Use existing queue without another search")
     crawl_args.add_argument("--repos", type=int)
     crawl_args.add_argument("--documents", type=int)
+    crawl_args.add_argument(
+        "--skills-only", action="store_true", help="Skip extra workflow discovery and backfill"
+    )
     query = sub.add_parser("search")
     query.add_argument("query", nargs="?", default="")
     query.add_argument("--category", default="")
@@ -810,15 +815,38 @@ def main():
         if min(args.repos or 0, args.documents or 0) < 0:
             parser.error("Negative limits are invalid")
         crawl(db, args, yaml.safe_load((ROOT / "discovery.yaml").read_text()))
+        if not args.skills_only and not args.repo and args.repos is None and args.documents is None:
+            workflows.scan(
+                db,
+                argparse.Namespace(indexed=True, repo=None, query=None, documents=4000, repos=8),
+                sys.modules[__name__],
+            )
+            watchlist = [
+                "stanford-oval/storm",
+                "langchain-ai/langgraph",
+                "openai/openai-agents-python",
+                "joshzyj/open-scholar-skill",
+            ]
+            workflows.scan(
+                db,
+                argparse.Namespace(
+                    indexed=False,
+                    repo=watchlist,
+                    repos=8,
+                    documents=160,
+                    query=None if args.resume else "multi-agent scientific research",
+                ),
+                sys.modules[__name__],
+            )
     elif args.command == "scan-workflows":
-        import sys
         workflows.scan(db, args, sys.modules[__name__])
     elif args.command == "workflows":
         if any("=" not in f for f in args.filter):
             parser.error("Use --filter FIELD=LABEL")
-        rows = workflows.search(snapshot(db)["workflows"], args.query,
-                                dict(f.split("=", 1) for f in args.filter))
-        print(json.dumps(dict(total=len(rows), workflows=rows[:max(0, args.limit)]), indent=2))
+        rows = workflows.search(
+            snapshot(db)["workflows"], args.query, dict(f.split("=", 1) for f in args.filter)
+        )
+        print(json.dumps(dict(total=len(rows), workflows=rows[: max(0, args.limit)]), indent=2))
     elif args.command == "export":
         export(db, args.directory)
     elif args.command == "serve":

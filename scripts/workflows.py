@@ -12,7 +12,26 @@ from urllib.parse import quote, urlencode
 import yaml
 from common import scan_text
 
-VERSION = 3
+VERSION = 4
+QUERY = {
+    "stop": "a an the to of for in on with by at from about how why what which who where when"
+    " are is were can could would do does i we me my you people using use uses used find show"
+    " help workflows systems that have there please".split(),
+    "aliases": {
+        "experiments": "experimentation",
+        "experiment": "experimentation",
+        "analyses": "analysis",
+        "statistics": "statistical",
+        "reviewers": "reviewer",
+        "agents": "agent",
+        "hypotheses": "hypothesis",
+        "generate": "generation",
+        "designing": "design",
+        "reproduce": "replication",
+        "replicate": "replication",
+        "independently": "independent",
+    },
+}
 # Values are source cues, not assertions about runtime behavior.
 SIGNALS = {
     "Architecture": {
@@ -73,10 +92,12 @@ PATTERNS = [
     for label, pattern in items.items()
 ]
 DISPATCH = re.compile(
-    r"\b(?:spawn_agent|create_agent|delegate_task|dispatch_agent|agent\.run|run_agent)\s*\("
-    r"|\b(?:spawn|launch|dispatch|delegate|assign|deploy|invoke|start|run)(?:s|ing|ed)?\b"
-    r".{0,85}?\b(?:sub[- ]?agents?|agents?|reviewers?|workers?|executors?)\b"
-    r"|\b(?:sub[- ]?agents?|agents?)\b.{0,38}\b(?:spawned|dispatched|launched)\b",
+    r"\b(?:spawn_agent|delegate_task|dispatch_agent)\s*\("
+    r"|(?<![-/\w])(?:spawn(?:s|ing|ed)?|launch(?:es|ing|ed)?|dispatch(?:es|ing|ed)?|"
+    r"delegat(?:e|es|ing|ed)|assign(?:s|ing|ed)?|invok(?:e|es|ing|ed))\s+"
+    r"(?:(?:[\w-]+ ){0,5}to )?(?:[\w-]+ ){0,6}?"
+    r"(?:sub[- ]?agents?|agents?|reviewers?)\b"
+    r"(?![-/]| (?:server|engine|skills?|plugins?|folder|definition|framework|sdk|query|context|workflow|tools?)\b)",
     re.I,
 )
 MENTION = re.compile(
@@ -85,7 +106,10 @@ MENTION = re.compile(
     r"agent framework|multiple (?:llm )?agents?|agent swarm|crewAI|langgraph)\b",
     re.I,
 )
-NEGATIVE = re.compile(r"\b(?:no|never|avoid|without|cannot|can't|not|don't|won't|disabled|forbid\w*)\b", re.I)
+NEGATIVE = re.compile(
+    r"\b(?:no|never|avoid|without(?! human intervention\b)|cannot|can't|not|don't|won't|disabled|forbid\w*)\b",
+    re.I,
+)
 ROLE = re.compile(
     r"\b(coordinator|supervisor|orchestrator|statistician|analyst|researcher|"
     r"executor|implementer|reviewer|critic|planner|verifier|moderator|scientist|"
@@ -94,7 +118,7 @@ ROLE = re.compile(
 )
 LABEL = r"[a-zA-Z][\w-]{1,38}"
 EDGE = re.compile(
-    rf"""["']?({LABEL})["']?\s*(?:--?>|→|=>|\bhands? off to\b|\bdelegates? to\b)\s*["']?({LABEL})""", re.I
+    rf"""\b({LABEL})["']?\s*(?:--?>|→|=>|\bhands? off to\b|\bdelegates? to\b)\s*["']?(?=({LABEL})\b)""", re.I
 )
 CODE_EDGE = re.compile(rf"""add_edge\(\s*["']({LABEL})["']\s*,\s*["']({LABEL})["']""")
 NAMED = re.compile(
@@ -108,6 +132,89 @@ FIELD = re.compile(
 SPAWN = re.compile(rf"""spawn_agent\(\s*(?:(?:task_name|name|role)\s*=\s*)?["']({LABEL})["']""", re.I)
 DEFINES = re.compile(rf"""^(?:[- ]*|#+\s*)(?:agent|role|name)\s*[:=]\s*["']?({LABEL})["']?\s*$""", re.I)
 DEPENDENCY = re.compile(r"^(depends_on|handoffs?)\s*[:=]\s*\[?([\w ,'\"-]+)\]?\s*$", re.I)
+SENDER = re.compile(rf"\b({LABEL})(?: agent)?\s*$", re.I)
+TRANSFER = re.compile(
+    rf"\b({LABEL})(?: agent)?\s+(?:sends?|passes?|returns?|forwards?|reports?|hands? off)"
+    rf"\s+(?:[\w-]+\s+){{0,5}}?to (?:the |a |an )?({LABEL})\b",
+    re.I,
+)
+QUALIFIER = re.compile(
+    r"^(?:a|an|the|one|two|three|four|five|six|each|all|n|\d+|new|fresh|independent|"
+    r"parallel|concurrent|additional|another|multiple|specialized|separate|native|other|"
+    r"affected|appropriate|next|many|final|dedicated|individual|per-task|general-purpose|ai|"
+    r"its|only|that|real|single|right|both|named|relevant|strongest-model|background|"
+    r"permanent|competing|cheap|local|matching|these|those|any|this)$",
+    re.I,
+)
+TYPED_AGENT = re.compile(rf"""["']?\bsubagent_type["']?\s*[:=]\s*["']({LABEL})["']""", re.I)
+AGENT_HEADING = re.compile(r"^(?:#+\s+)?Agent (\d{1,2})\s*[-—:]\s*([\w &/-]{2,60})", re.I)
+ROSTER = re.compile(
+    r"\b(?:spawn|dispatch|launch) (?:these |the following )?(\d{1,2}) (?:parallel )?(?:sub-?)?agents\b", re.I
+)
+
+
+def dispatch_links(line, current):
+    """Caller denotes the unspecified invoking context, never a claimed supervisor role."""
+    for match in DISPATCH.finditer(line):
+        words = match.group().lower().split()
+        if len(words) < 2 or words[0] in {"assigned", "dispatched", "delegated", "launched", "spawned"}:
+            continue
+        sender = SENDER.search(line[: match.start()])
+        source = sender[1].title() if sender and ROLE.fullmatch(sender[1]) else current or "Caller"
+        if re.search(r"\bteam lead\s*$", line[: match.start()], re.I):
+            source = "Team lead"
+        if "to" in words:
+            words = words[words.index("to") :]
+        modifiers = [s for s in words[1:-1] if not QUALIFIER.fullmatch(s)]
+        noun = words[-1].removesuffix("s").replace("-", "")
+        if noun == "reviewer":
+            modifiers.append(noun)
+        if len(modifiers) > 3 or any(
+            s
+            in {
+                "of",
+                "on",
+                "in",
+                "by",
+                "and",
+                "or",
+                "as",
+                "for",
+                "with",
+                "so",
+                "via",
+                "launch",
+                "per",
+                "using",
+                "across",
+                "when",
+            }
+            for s in modifiers
+        ):
+            continue
+        if modifiers in (["agent", "tool"], ["task"]):
+            modifiers = []
+        if not modifiers and noun == "agent" and source == "Caller":
+            if not words[0].startswith(("spawn", "dispatch", "delegat")) and not words[-1].endswith("s"):
+                continue
+        target = (" ".join(modifiers) or noun).title()
+        if target != source:
+            yield source, target
+    for a, b in TRANSFER.findall(line):
+        if ROLE.fullmatch(a) and ROLE.fullmatch(b) and a.lower() != b.lower():
+            yield a.title(), b.title()
+
+
+def clauses(content):
+    """Keep source positions while limiting negation to the instruction it qualifies."""
+    for number, raw in content:
+        line = raw[:1800].replace("*", "").replace("\x60", "").strip()
+        for part in re.split(r"(?<=[.!?;])\s+|,\s*(?:but|instead)\s+", line, flags=re.I):
+            negative = NEGATIVE.search(part)
+            if negative:
+                part = part[: negative.start()].rstrip()
+            if part:
+                yield number, part
 
 
 def kind(path):
@@ -182,14 +289,13 @@ def detect(text, path="SKILL.md"):
     tags, roles, edges = {}, {}, {}
     dispatch = mention = single = current = None
     pointers = {}
-    named_edges = {}
+    named_edges, relation = {}, {}
     content = list(lines(text, path))
     if not content:
         return None
-    for n, raw in content:
-        line = raw[:1800].replace("*", "").replace("\x60", "").strip()
-        if NEGATIVE.search(line):
-            continue
+    statements = list(clauses(content))
+    roster_line = next_agent = roster_size = 0
+    for i, (n, line) in enumerate(statements):
         action = DISPATCH.search(line)
         if action and not dispatch:
             dispatch = n
@@ -216,6 +322,39 @@ def detect(text, path="SKILL.md"):
                     named_edges.setdefault(key, n)
         if spawn := SPAWN.search(line):
             named_edges.setdefault((current or "Caller", spawn[1].title()), n)
+        if typed := TYPED_AGENT.search(line):
+            if typed[1].lower() != "general-purpose":
+                named_edges.setdefault((current or "Caller", typed[1].title()), n)
+        if roster := ROSTER.search(line):
+            roster_line, next_agent, roster_size = n, 1, min(16, int(roster[1]))
+        if heading := AGENT_HEADING.match(line):
+            label = heading[2].strip()
+            roles.setdefault(label, n)
+            if roster_line and n - roster_line <= 200 and int(heading[1]) == next_agent <= roster_size:
+                pointers.setdefault(label, {})["dispatch"] = roster_line
+                named_edges.setdefault(("Caller", label), n)
+                relation[("Caller", label)] = "Dispatch"
+                next_agent += 1
+            else:
+                roster_line = 0
+            for num, detail in statements[i + 1 : i + 7]:
+                if detail.startswith("#") or AGENT_HEADING.match(detail):
+                    break
+                field = re.match(
+                    r"^-?\s*(Role|Focus|Tools|Inputs?|Outputs?|Task|Reads|Context|Spawn with):", detail, re.I
+                )
+                if not field:
+                    continue
+                key = field[1].lower()
+                pointers.setdefault(label, {})[key] = num
+                if key == "spawn with":
+                    named_edges.setdefault(("Caller", label), num)
+                    relation[("Caller", label)] = "Dispatch"
+                    dispatch = dispatch or num
+        if action or TRANSFER.search(line):
+            for a, b in dispatch_links(line, current):
+                named_edges.setdefault((a, b), n)
+                relation.setdefault((a, b), "Dispatch" if action else "Handoff")
         for a, b in CODE_EDGE.findall(line) + EDGE.findall(line):
             if a.lower() == b.lower():
                 continue
@@ -230,6 +369,14 @@ def detect(text, path="SKILL.md"):
             roles.setdefault(a.title(), n)
             roles.setdefault(b.title(), n)
             edges.setdefault((a.title(), b.title()), n)
+    if not (dispatch or mention or edges or category in ("Agent definition", "Workflow")):
+        named_edges = {key: n for key, n in named_edges.items() if relation.get(key) != "Handoff"}
+    if any("spawn with" in fields for fields in pointers.values()):
+        for generic in ("Review", "Reviewer"):
+            named_edges.pop(("Caller", generic), None)
+    if any(b not in ("Agent", "Subagent") and a == "Caller" for a, b in named_edges):
+        for generic in ("Agent", "Subagent"):
+            named_edges.pop(("Caller", generic), None)
     for (a, b), n in named_edges.items():
         if len(edges) >= 16:
             break
@@ -249,10 +396,7 @@ def detect(text, path="SKILL.md"):
         )
     ):
         return None
-    for n, raw in content:
-        line = raw[:1800]
-        if NEGATIVE.search(line):
-            continue
+    for n, line in statements:
         for group, label, pattern in PATTERNS:
             if label not in tags.get(group, {}) and pattern.search(line):
                 tags.setdefault(group, {})[label] = n
@@ -267,7 +411,7 @@ def detect(text, path="SKILL.md"):
         tags=tags,
         roles=[[label, n] for label, n in list(roles.items())[:40]],
         edges=[
-            [a, b, n, "Source link"]
+            [a, b, n, relation.get((a, b), "Source link")]
             for (a, b), n in edges.items()
             if a in list(roles)[:40] and b in list(roles)[:40]
         ],
@@ -315,8 +459,9 @@ def snapshot(db, skills):
     for row in skills:
         if row["status"] in ("removed", "stale", "flagged", "invalid", "archived"):
             continue
-        if "workflow" in row:
-            count += 1
+        if row.get("workflow_version") != VERSION:
+            continue
+        count += 1
         if row.get("workflow"):
             put(
                 profile(
@@ -346,7 +491,21 @@ def snapshot(db, skills):
         put(row)
     for r in index.values():
         r["keywords"] = []
-        if r.get("summary") or r["signal"] == "Dispatch cue":
+        if r.get("summary"):
+            r["diagram"] = "Source guide"
+        elif any(a != "Caller" for a, b, *_ in r["edges"]):
+            r["diagram"] = "Source endpoints"
+        elif any(b not in {"Agent", "Subagent"} for a, b, *_ in r["edges"]):
+            r["diagram"] = "Named target"
+        elif r["edges"]:
+            r["diagram"] = "Generic dispatch"
+        else:
+            r["diagram"] = "No links"
+        if (
+            r.get("summary")
+            or r["signal"] == "Dispatch cue"
+            or any(ROLE.fullmatch(a) and ROLE.fullmatch(b) for a, b, *_ in r["edges"])
+        ):
             r["keywords"].append("multi-agent")
         if set(r["tags"].get("Task", {})) - {"Software testing", "Code review"}:
             r["keywords"].append("scientific research science")
@@ -364,12 +523,20 @@ def snapshot(db, skills):
         additional_reads=len(files),
         skill_reads=sum(kind(f["path"]) == "Skill" for f in files),
         signal_counts=dict(Counter(r["signal"] for r in result)),
+        diagram_counts=dict(Counter(r["diagram"] for r in result)),
+        query=QUERY,
         guides=sum(bool(r.get("summary")) for r in result),
     )
 
 
+def query_terms(q):
+    text = re.sub(r"\b(?:multiple|multi)[\s_-]*agents?\b", "multiagent", q.lower())
+    words = re.sub(r"[-_?!,;:]+", " ", text).split()
+    return [QUERY["aliases"].get(t, t) for t in words if t not in QUERY["stop"]] or words
+
+
 def search(rows, q="", filters=None):
-    terms = re.sub("[-_]+", " ", q.lower()).split()
+    terms = query_terms(q)
 
     def match(r):
         for k, value in (filters or {}).items():
@@ -377,8 +544,8 @@ def search(rows, q="", filters=None):
                 continue
             if k == "Role":
                 options = [a[0] for a in r["roles"]]
-            elif k in ("kind", "signal"):
-                options = [r[k]]
+            elif k in ("kind", "signal", "diagram"):
+                options = [r.get(k)]
             else:
                 options = r["tags"].get(k, {})
             if value not in options:
@@ -395,23 +562,31 @@ def search(rows, q="", filters=None):
             *[a[0] for a in r["roles"]],
         ]
         haystack = re.sub("[-_]", " ", " ".join(fields).lower())
-        return all(t in haystack for t in terms)
+        return all(
+            ("multi-agent" in r.get("keywords", [])) if t == "multiagent" else t in haystack for t in terms
+        )
 
     return [r for r in rows if match(r)]
 
 
 def scan(db, args, catalog):
     """Refresh a bounded set of public sources. Keep prior pins when a refresh fails."""
-    if not 1 <= args.documents <= 500 or not 1 <= args.repos <= 30:
-        raise ValueError("Choose 1–500 documents and 1–30 repositories")
+    limit = 4000 if args.indexed and not (args.repo or args.query) else 500
+    if not 1 <= args.documents <= limit or not 1 <= args.repos <= 30:
+        raise ValueError(f"Choose 1–{limit} documents and 1–30 repositories")
     repos = list(dict.fromkeys(args.repo or []))
+    errors, batches = [], []
     if args.query:
         params = urlencode(dict(q=args.query + " is:public", per_page=args.repos))
-        results = catalog.get(f"{catalog.API}/search/repositories?{params}")
-        repos.extend(r["full_name"] for r in results["items"] if r.get("private") is False)
+        try:
+            results = catalog.get(f"{catalog.API}/search/repositories?{params}")
+            repos.extend(r["full_name"] for r in results["items"] if r.get("private") is False)
+        except (OSError, KeyError, ValueError, RuntimeError) as exc:
+            if not repos:
+                raise
+            errors.append(["repository search", str(exc)])
     if not repos and not args.indexed:
         raise ValueError("Supply --repo OWNER/REPO, --query or --indexed")
-    errors, batches = [], []
     for repo in list(dict.fromkeys(repos))[: args.repos]:
         if not catalog.SLUG.fullmatch(repo):
             raise ValueError("Invalid repository")
@@ -429,7 +604,7 @@ def scan(db, args, catalog):
         selected = []
         for repo, rev, path, ev in rows:
             ev = json.loads(ev)
-            if ev["blocked"] or ev["problems"] or "workflow" in ev:
+            if ev["blocked"] or ev["problems"] or ev.get("workflow_version") == VERSION:
                 continue
             text = ev["name"] + " " + ev["description"]
             selected.append(
