@@ -7,7 +7,12 @@ export type Item = {
   undo: boolean;
   previous: boolean;
 };
-export type Inventory = { agent: string; folder: string; items: Item[] };
+export type Inventory = {
+  agent: string;
+  folder: string;
+  items: Item[];
+  missing?: { name: string; receipt: number; source: Item["source"] }[];
+};
 const embedded = JSON.parse(
   document.getElementById("catalog")!.textContent!,
 ) as {

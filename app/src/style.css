@@ -617,6 +617,25 @@ dialog {
 .notice.warn {
   background: #fbefdd;
 }
+.notice.automatic {
+  display: block;
+  border: 2px solid #a3421c;
+  color: #612409;
+}
+.automatic pre {
+  max-height: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.automatic label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.automatic label input {
+  width: auto;
+  margin: 0;
+}
 .notice button {
   margin-left: auto;
 }

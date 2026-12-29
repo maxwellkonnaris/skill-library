@@ -141,6 +141,9 @@ def generate(*, release=False):
                     n.split("/", 1)[1] for n in files if Path(n).suffix in CODE_EXT
                 ],
                 flags=check["warnings"],
+                commands=check["commands"],
+                allowed_tools=check["allowed_tools"],
+                unscanned=check["unscanned"],
                 count=len(files),
                 **descriptions.get(
                     key,

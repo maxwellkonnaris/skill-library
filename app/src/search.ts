@@ -15,6 +15,9 @@ export type Skill = {
   needs?: string;
   scripts?: string[];
   flags: string[];
+  commands?: { file: string; kind: string; command: string }[];
+  allowed_tools?: string[];
+  unscanned?: string[];
   candidate?: boolean;
   indexed?: boolean;
   shortlistIndexId?: string;

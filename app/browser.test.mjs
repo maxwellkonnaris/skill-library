@@ -327,7 +327,15 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
           license: "MIT",
           files: ["SKILL.md", "helper.py", "LICENSE"],
           scripts: ["helper.py"],
-          warnings: ["helper.py makes network requests"],
+          warnings: [
+            "helper.py makes network requests",
+            "SKILL.md: allowed-tools pre-approves unrestricted Bash",
+          ],
+          commands: [
+            { file: "SKILL.md", kind: "hook", command: "git status --short" },
+          ],
+          allowed_tools: ["Read", "Bash"],
+          unscanned: ["logo.bin"],
         },
       },
     });
@@ -349,6 +357,12 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   await click("brainstorming");
   await click("Check files");
   await dialog.getByRole("button", { name: "Confirm install" }).waitFor();
+  const confirmIndex = dialog.getByRole("button", { name: "Confirm install" });
+  assert(await confirmIndex.isDisabled());
+  await dialog
+    .getByRole("checkbox", { name: "I approve these automatic commands" })
+    .check();
+  assert(await confirmIndex.isEnabled());
   const review = await dialog.innerText();
   for (const detail of [
     "a".repeat(40),
@@ -357,6 +371,10 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
     "helper.py",
     "LICENSE",
     "helper.py makes network requests",
+    "git status --short",
+    "Read, Bash",
+    "Unrestricted Bash is pre-approved",
+    "logo.bin",
     "does not prove this skill is safe",
   ])
     assert(review.includes(detail), detail);
