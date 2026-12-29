@@ -325,7 +325,8 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
           revision: "a".repeat(40),
           path: path.join("/"),
           license: "MIT",
-          files: ["SKILL.md", "helper.py", "LICENSE"],
+          files: ["SKILL.md", "helper.py", "LICENSE", "THIRD_PARTY_NOTICES.md"],
+          notices: { "THIRD_PARTY_NOTICES.md": "Example attribution <upstream>" },
           scripts: ["helper.py"],
           warnings: [
             "helper.py makes network requests",
@@ -359,6 +360,8 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   await dialog.getByRole("button", { name: "Confirm install" }).waitFor();
   const confirmIndex = dialog.getByRole("button", { name: "Confirm install" });
   assert(await confirmIndex.isDisabled());
+  await dialog.locator("summary", { hasText: "THIRD_PARTY_NOTICES.md" }).click();
+  await dialog.getByText("Example attribution <upstream>", { exact: true }).waitFor();
   await dialog
     .getByRole("checkbox", { name: "I approve these automatic commands" })
     .check();

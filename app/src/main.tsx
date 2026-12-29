@@ -277,6 +277,7 @@ type VerifiedFolder = Scan & {
   path: string;
   revision: string;
   license: string;
+  notices: Record<string, string>;
   files: string[];
   scripts: string[];
   warnings: string[];
@@ -356,6 +357,19 @@ function IndexInstall({
             Commit <code>{review.revision}</code>
           </p>
           <p>Verified license · {review.license}</p>
+          {Object.keys(review.notices).length > 0 && (
+            <>
+              <b>Third-party notices included with this skill</b>
+              {Object.entries(review.notices).map(([path, text]) => (
+                <details key={path}>
+                  <summary>{path}</summary>
+                  <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                    {text}
+                  </pre>
+                </details>
+              ))}
+            </>
+          )}
           <p>
             Destination{" "}
             <code>

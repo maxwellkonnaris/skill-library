@@ -76,11 +76,48 @@ class LicenseTests(unittest.TestCase):
             check_license(self.src, self.repo)
         (self.repo / "LICENSE").write_text(self.mit)
         (self.src / "LICENSE.txt").write_text(self.apache)
+        self.assertEqual(check_license(self.src, self.repo), ("Apache-2.0", {}))
+        (self.repo / "COPYING").write_text(self.apache)
         with self.assertRaisesRegex(ValueError, "ambiguous"):
             check_license(self.src, self.repo)
         (self.src / "SKILL.md").write_text("---\nname: demo\nlicense: MIT\n---\n")
         with self.assertRaisesRegex(ValueError, "conflicts"):
             check_license(self.src)
+
+    def test_nearest_parent_and_every_ancestor(self):
+        (self.repo / "LICENSE").write_text(self.mit)
+        closest = self.src.parent / "LICENSE.md"
+        closest.write_text(self.apache)
+        self.assertEqual(check_license(self.src, self.repo), ("Apache-2.0", {"LICENSE": closest}))
+        (self.src / "LICENSE").write_text(self.mit)
+        self.assertEqual(check_license(self.src, self.repo), ("MIT", {}))
+        for path in (self.repo / "LICENSE", closest, self.src / "LICENSE"):
+            with self.subTest(path=path):
+                before = path.read_text()
+                path.write_text(before + "\nExtra terms")
+                with self.assertRaisesRegex(ValueError, "modified license"):
+                    check_license(self.src, self.repo)
+                path.write_text(before)
+
+    def test_notices_cannot_replace_or_disguise_licenses(self):
+        (self.repo / "THIRD_PARTY_NOTICES.txt").write_text(self.mit)
+        with self.assertRaisesRegex(ValueError, "missing license"):
+            check_license(self.src, self.repo)
+        (self.repo / "LICENSE").write_text(self.mit)
+        (self.src / "THIRD_PARTY_LICENSES").write_text("Unrecognized")
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            check_license(self.src, self.repo)
+
+    def test_sync_preserves_notice_bytes(self):
+        (self.repo / "LICENSE").write_text(self.mit)
+        (self.src / "LICENSE").write_text(self.apache)
+        (self.repo / "THIRD_PARTY_NOTICES").write_bytes(b"Parent\r\n")
+        (self.src / "THIRD_PARTY_NOTICES").write_bytes(b"Local\n")
+        self.run_sync()
+        self.assertEqual((self.dest / "LICENSE").read_text(), self.apache)
+        self.assertEqual((self.dest / "THIRD_PARTY_NOTICES").read_bytes(), b"Local\n")
+        self.assertEqual((self.dest / "THIRD_PARTY_NOTICES-2").read_bytes(), b"Parent\r\n")
+        check_library(self.root)
 
     def test_nested_terms_and_links(self):
         (self.repo / "LICENSE").write_text(self.mit)

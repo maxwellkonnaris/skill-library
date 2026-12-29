@@ -171,6 +171,39 @@ class VerificationTests(unittest.TestCase):
         self.assertIn("run.py makes network requests", report["warnings"])
         self.assertNotIn("other/private.txt", self.github.downloaded)
 
+    def test_closest_license_and_verified_notices_in_review_and_install(self):
+        apache = (APP.parent / "skills/scientific-problem-selection/LICENSE.txt").read_bytes()
+        self.github.files.update({
+            "skills/demo/LICENSE": apache,
+            "skills/demo/THIRD_PARTY_NOTICES.md": b"Local",
+            "skills/THIRD_PARTY_NOTICES.md": b"Near",
+            "THIRD_PARTY_NOTICES.md": b"Root\r\n",
+            "skills/demo/notes/THIRD_PARTY_NOTICES": b"Nested",
+        })
+        review = self.manager.review_index("Codex", self.key)
+        self.assertEqual(review["license"], "Apache-2.0")
+        self.assertEqual(review["notices"], {
+            "THIRD_PARTY_NOTICES.md": "Local",
+            "THIRD_PARTY_NOTICES-2.md": "Near",
+            "THIRD_PARTY_NOTICES-3.md": "Root\r\n",
+            "notes/THIRD_PARTY_NOTICES": "Nested",
+        })
+        self.assertFalse(self.target.exists())
+        self.manager.install_index("Codex", review["token"], True)
+        self.assertEqual((self.target / "LICENSE").read_bytes(), apache)
+        for name, content in review["notices"].items():
+            self.assertIn(name, review["files"])
+            self.assertEqual((self.target / name).read_bytes(), content.encode())
+
+    def test_local_license_does_not_bypass_ancestor_or_notice_verification(self):
+        self.github.files["skills/demo/LICENSE"] = self.github.files["LICENSE"]
+        for terms in (b"Unknown", self.github.files["LICENSE"] + b"Changed"):
+            with patch.dict(self.github.files, {"LICENSE": terms}):
+                self.refuse("LICENSE.*unrecognized", self.manager.review_index, "Codex", self.key)
+        self.github.files["THIRD_PARTY_NOTICES"] = b"Notice"
+        self.github.changed = "THIRD_PARTY_NOTICES"
+        self.refuse("THIRD_PARTY_NOTICES.*SHA mismatch", self.manager.review_index, "Codex", self.key)
+
     def test_inspection_requires_separate_command_consent(self):
         self.github.files[SKILL] = HEADER.replace(
             b"description:", b"allowed-tools: [Read, Bash]\nhooks: {Stop: [{command: pwd}]}\ndescription:"
