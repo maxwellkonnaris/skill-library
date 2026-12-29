@@ -32,6 +32,7 @@ def blob(text):
 
 class CatalogTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(c.git_reader, "read_repo", side_effect=c.git_reader.RevisionUnavailable))
         self.db = c.database(":memory:")
         self.addCleanup(self.db.close)
         self.pool = c.ThreadPoolExecutor(2)
