@@ -22,3 +22,29 @@ jobs:
       - run: python -m pip install pyyaml
       - run: python scripts/build_release.py --check
       - run: python -m unittest discover -s tests
+
+  app:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: python -m pip install pyyaml
+      - run: npm ci --prefix app
+      - run: npm --prefix app run build
+      - run: npm --prefix app test
+      - run: python -m unittest discover -s app
+      - run: python app/desktop.py --smoke-test
+      - name: Test the offline catalog and app in Chromium
+        working-directory: app
+        run: |
+          npx playwright install chromium
+          node browser.test.mjs
