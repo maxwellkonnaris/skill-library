@@ -39,7 +39,7 @@ from catalog import bundles, catalog_page, database, snapshot
 rows = json.load(sys.stdin)
 skills = [dict(r, id=str(i), status="ranked", repo=r.get("repo","sample"), category="Other", license="MIT",
                stars=0, first_seen="", benchmark=[], source="") for i,r in enumerate(rows)]
-summary = dict(generated="2026-12-22",status={},paths=len(rows),ranked_distinct=len(rows),
+summary = dict(generated="2026-12-22",status={},pending=123,paths=len(rows),ranked_distinct=len(rows),
                inspected=1,assessed=len(rows),repositories=1,queued=0,repository_errors=0,benchmarked=0)
 data = snapshot(database(":memory:"))
 data["summary"].update(summary)
@@ -68,6 +68,7 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   );
   await page.goto(pathToFileURL(indexPage).href);
   await page.waitForSelector("#rows article");
+  assert.match(await page.locator("#date").innerText(), /123 pending/);
   assert.equal(
     await page.locator("#nav button").first().innerText(),
     "Skill index",

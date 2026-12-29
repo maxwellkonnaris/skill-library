@@ -148,6 +148,111 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(c.search(data)["total"], 0)
             self.assertIsNone(data["skills"][0]["score"])
 
+    def queue_docs(self, paths, repo="one/demo"):
+        self.db.execute("INSERT INTO repos(slug,origins) VALUES(?, '[]')", (repo,))
+        docs = [(p, blob(TEXT), [("SKILL.md", blob(TEXT))]) for p in paths]
+        c.record(self.db, repo, {**META, "repo": repo}, "b" * 40, docs, c.now())
+
+    def backlog_run(self, **options):
+        defaults = dict(repo=None, repos=0, documents=None, resume=True, skills_only=True)
+        args = SimpleNamespace(**(defaults | options))
+        cfg = {**CFG, "catalog": {**CFG["catalog"], "workers": 1}}
+        return c.crawl(self.db, args, cfg)[1]
+
+    def test_partial_document_batch_exports_and_resumes(self):
+        self.queue_docs(["a/SKILL.md", "b/SKILL.md", "c/SKILL.md"])
+        with patch.object(c, "get", side_effect=[TEXT, RuntimeError("GitHub rate limit reached")]) as get:
+            result = self.backlog_run()
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual((result["assessed"], result["pending"]), (1, 2))
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "export"
+            c.export(self.db, out)
+            summary = json.loads((out / "summary.json").read_text())
+            self.assertIn("rate limit", summary["stop_reason"])
+            self.assertEqual((summary["assessed"], summary["pending"]), (1, 2))
+        with patch.object(c, "get", return_value=TEXT) as get:
+            resumed = self.backlog_run()
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(resumed["pending"], 0)
+        self.assertIsNone(c.snapshot(self.db)["summary"]["stop_reason"])
+
+    def test_repo_rate_limit_keeps_completed_tree_and_queue(self):
+        c.seed(self.db, CFG, ["one/demo", "two/demo", "three/demo"], [])
+        def fake(address):
+            if address.endswith("?recursive=1"):
+                return dict(sha="b" * 40, tree=[dict(type="blob", path="SKILL.md", sha=blob(TEXT))])
+            if "/repos/" in address:
+                return dict(full_name=address.split("/repos/")[1], private=False)
+            self.fail("Unexpected request")
+        with patch.object(c, "get", side_effect=RuntimeError("GitHub rate limit reached")):
+            with self.assertRaisesRegex(RuntimeError, "No core reads"):
+                self.backlog_run(repos=3)
+        def limited(address):
+            if get.call_count == 3:
+                raise RuntimeError("GitHub rate limit reached")
+            return fake(address)
+        with patch.object(c, "get", side_effect=limited) as get:
+            self.backlog_run(repos=3)
+        summary = c.snapshot(self.db)["summary"]
+        self.assertEqual((summary["inspected"], summary["queued"], summary["pending"]), (1, 2, 1))
+        self.assertIn("rate limit", summary["stop_reason"])
+        self.assertEqual(get.call_count, 3)
+
+    def test_deadline_keeps_last_completed_read(self):
+        self.queue_docs(["a/SKILL.md", "b/SKILL.md"])
+        def finish_late(*args):
+            clock.return_value = 60 * CFG["catalog"]["read_minutes"] + 1
+            return TEXT
+        with patch.object(c.time, "monotonic", return_value=0) as clock, patch.object(
+            c, "get", side_effect=finish_late
+        ) as get:
+            result = self.backlog_run()
+        self.assertLess(CFG["catalog"]["read_minutes"], 90)
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(result["pending"], 1)
+        self.assertIn("time limit", c.snapshot(self.db)["summary"]["stop_reason"])
+
+    def test_repo_deadline_and_empty_document_run(self):
+        c.seed(self.db, CFG, ["one/demo", "two/demo"], [])
+        def tree(slug):
+            clock.return_value = 60 * CFG["catalog"]["read_minutes"] + 1
+            return {**META, "repo": slug}, "b" * 40, [("SKILL.md", blob(TEXT), [])]
+        with patch.object(c.time, "monotonic", return_value=0) as clock, patch.object(
+            c, "inventory", side_effect=tree
+        ) as lookup:
+            result = self.backlog_run(repos=2)
+        self.assertEqual(lookup.call_count, 1)
+        self.assertEqual(result["pending"], 1)
+        self.assertIn("time limit", result["stop_reason"])
+        with patch.object(c, "get", side_effect=RuntimeError("GitHub rate limit reached")):
+            with self.assertRaisesRegex(RuntimeError, "No core reads"):
+                self.backlog_run()
+        self.assertEqual(c.pending_count(self.db), 1)
+
+    def test_translations_follow_originals_only_in_the_same_repo(self):
+        self.queue_docs(["i18n/fr/skills/z/SKILL.md", "skills/z/SKILL.md",
+                         "i18n/xx/skills/a/SKILL.md", "i18n/pt-BR/skills/z/SKILL.md"])
+        self.queue_docs(["skills/a/SKILL.md"], "two/demo")
+        with patch.object(c, "get", return_value=TEXT) as get:
+            self.assertEqual(self.backlog_run(documents=3)["pending"], 2)
+            self.assertEqual(self.backlog_run()["pending"], 0)
+        urls = [call.args[0] for call in get.call_args_list]
+        self.assertTrue(any("/i18n/xx/" in u for u in urls[:3]))
+        self.assertTrue(all("/i18n/" in u and "/skills/z/" in u for u in urls[3:]))
+
+    def test_backlog_shrinks_repo_budget_and_reads_over_4000(self):
+        self.queue_docs([f"skill-{i}/SKILL.md" for i in range(5001)])
+        c.seed(self.db, CFG, [f"new/repo{i}" for i in range(260)], [])
+        def inventory(slug):
+            return {**META, "repo": slug}, "b" * 40, []
+        with patch.object(c, "inventory", side_effect=inventory) as inspect, patch.object(
+            c, "get", return_value=TEXT
+        ) as get, patch.object(c, "checks", return_value={"version": c.VERSION}):
+            result = self.backlog_run(repos=None)
+        self.assertEqual(CFG["catalog"]["documents_per_run"], 20000)
+        self.assertEqual((inspect.call_count, get.call_count, result["pending"]), (25, 5001, 0))
+
     def test_partial_retries(self):
         self.scan()
         args = SimpleNamespace(repo=["one/demo"], repos=1, documents=20, resume=False)
