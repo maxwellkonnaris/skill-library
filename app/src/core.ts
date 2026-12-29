@@ -2,6 +2,7 @@ import { gunzipSync, unzipSync, zipSync, strFromU8 } from "fflate";
 import { reconcileSources, type Skill, type Profile } from "./search.ts";
 export type Item = {
   name: string;
+  source?: { repo: string; path: string; revision: string } | null;
   status: string;
   undo: boolean;
   previous: boolean;

@@ -136,6 +136,7 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   await design.locator("h3 button").click();
   const dialog = page.locator("dialog");
   await dialog.getByText(unreviewed, { exact: true }).waitFor();
+  await dialog.getByText(/requires the desktop edition/).waitFor();
   assert.match(
     await dialog.locator("a").getAttribute("href"),
     /^https:\/\/github\.com\/mattpocock\/skills\/blob\/[0-9a-f]{40}\/.*SKILL\.md$/,
@@ -157,11 +158,9 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
       .includes("Review the literature"),
   );
   await query("brainstorming");
-  const versions = page
-    .locator("article")
-    .filter({
-      has: page.locator("h3").getByText("brainstorming", { exact: true }),
-    });
+  const versions = page.locator("article").filter({
+    has: page.locator("h3").getByText("brainstorming", { exact: true }),
+  });
   await versions.locator("summary").click();
   assert.equal(await versions.count(), 1);
   assert.equal(
@@ -306,6 +305,61 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
       .count(),
     0,
   );
+  let checks = 0;
+  const fakeReview = async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.op !== "review-index") return route.continue();
+    checks++;
+    if (checks === 1)
+      return route.fulfill({
+        status: 400,
+        json: { error: "notes/README: runs a PowerShell download" },
+      });
+    const [owner, project, ...path] = body.id.split("/");
+    return route.fulfill({
+      json: {
+        value: {
+          token: "preview-only",
+          repo: owner + "/" + project,
+          revision: "a".repeat(40),
+          path: path.join("/"),
+          license: "MIT",
+          files: ["SKILL.md", "helper.py", "LICENSE"],
+          scripts: ["helper.py"],
+          warnings: ["helper.py makes network requests"],
+        },
+      },
+    });
+  };
+  await page.route(url + "api", fakeReview);
+  await click("Check files");
+  await dialog
+    .getByRole("alert")
+    .getByText(/notes\/README/)
+    .waitFor();
+  await dialog
+    .getByRole("link", { name: /Inspect the pinned source/ })
+    .waitFor();
+  assert.equal(
+    await dialog.getByRole("button", { name: /confirm|override/i }).count(),
+    0,
+  );
+  await close();
+  await click("brainstorming");
+  await click("Check files");
+  await dialog.getByRole("button", { name: "Confirm install" }).waitFor();
+  const review = await dialog.innerText();
+  for (const detail of [
+    "a".repeat(40),
+    "MIT",
+    "SKILL.md",
+    "helper.py",
+    "LICENSE",
+    "helper.py makes network requests",
+    "does not prove this skill is safe",
+  ])
+    assert(review.includes(detail), detail);
+  await page.unroute(url + "api", fakeReview);
   await close();
   await click("My library");
   await click("Scan installed skills");

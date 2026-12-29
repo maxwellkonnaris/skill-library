@@ -13,14 +13,15 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 from manager import Manager
+from indexed import entries
 from online import inspect_repo, refresh, repositories, latest_picks
 
 BUILD = Path(__file__).resolve().parent / "build"
 
 
 def serve(home, launch=True):
-    library = Manager(home, BUILD)
     page = (BUILD / "Skill-Finder.html").read_bytes()
+    library = Manager(home, BUILD, entries(page))
     token = secrets.token_urlsafe(32)
     last = [time.monotonic()]
     stop = threading.Event()
@@ -85,6 +86,12 @@ def serve(home, launch=True):
                             value = True
                         elif op == "scan":
                             value = library.inventory(d["agent"])
+                        elif op == "review-index":
+                            value = library.review_index(d["agent"], d["id"])
+                        elif op == "install-index":
+                            value = library.install_index(d["agent"], d["token"], d.get("confirmed"))
+                        elif op == "undo-index":
+                            value = library.undo_index(d["agent"], d["name"], d["source"])
                         elif op in ("install", "undo"):
                             value = library.change(d["agent"], d["names"], op == "undo")
                         elif op in ("quit", "ping"):

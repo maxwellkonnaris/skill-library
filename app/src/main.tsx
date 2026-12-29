@@ -201,6 +201,136 @@ function Preview({ s }: { s: Skill }) {
     </details>
   );
 }
+type VerifiedFolder = {
+  repo: string;
+  path: string;
+  revision: string;
+  license: string;
+  files: string[];
+  scripts: string[];
+  warnings: string[];
+  token: string;
+  update: boolean;
+};
+
+function IndexInstall({
+  s,
+  agent,
+  done,
+}: {
+  s: Skill;
+  agent: string;
+  done: (inv: Inventory) => void;
+}) {
+  const [review, setReview] = useState<VerifiedFolder>();
+  const [waiting, setWaiting] = useState(false);
+  const [failure, setFailure] = useState("");
+  if (
+    !/^[a-z0-9][a-z0-9-]{0,63}$/.test(s.name) ||
+    /^(con|nul|aux|prn|com[1-9]|lpt[1-9])$/i.test(s.name)
+  )
+    return <p>View only. This name cannot be used as an assistant folder.</p>;
+  if (!desktop || data.index.sample)
+    return (
+      <p>
+        Installing from the index requires the desktop edition with the full
+        index.
+      </p>
+    );
+  if (!targets[agent])
+    return <p>Choose Codex, Claude Code or Cursor to check this folder.</p>;
+  async function proceed() {
+    setWaiting(true);
+    try {
+      if (review) {
+        done(
+          await api("install-index", {
+            agent,
+            token: review.token,
+            confirmed: true,
+          }),
+        );
+      } else {
+        setReview(await api("review-index", { agent, id: s.id }));
+      }
+    } catch (e) {
+      setFailure((e as Error).message);
+    } finally {
+      setWaiting(false);
+    }
+  }
+  if (failure)
+    return (
+      <div role="alert" className="notice warn">
+        <b>Installation blocked</b>
+        <p>{failure}</p>
+        <a href={safeLink(s.link)} target="_blank" rel="noreferrer">
+          Inspect the pinned source ↗
+        </a>
+      </div>
+    );
+  return (
+    <section className="review">
+      {review ? (
+        <>
+          <h4>
+            Review {review.update ? "update" : "installation"} for {agent}
+          </h4>
+          <p>
+            {review.repo} · {review.path}
+          </p>
+          <p>
+            Commit <code>{review.revision}</code>
+          </p>
+          <p>Verified license · {review.license}</p>
+          <p>
+            Destination{" "}
+            <code>
+              {targets[agent]}/{s.name}
+            </code>
+          </p>
+          <b>Files ({review.files.length})</b>
+          <ul>
+            {review.files.map((f) => (
+              <li key={f}>
+                <code>{f}</code>
+              </li>
+            ))}
+          </ul>
+          <b>Scripts</b>
+          <p>{review.scripts.join(", ") || "None detected"}</p>
+          <b>Warnings</b>
+          {review.warnings.length ? (
+            review.warnings.map((w) => <p key={w}>{w}</p>)
+          ) : (
+            <p>None reported</p>
+          )}
+          <p className="notice warn">
+            Passing these checks does not prove this skill is safe. Read the
+            source before confirming.
+          </p>
+        </>
+      ) : (
+        <p>
+          Check the pinned folder and its license on GitHub. You can review the
+          files before confirming.
+        </p>
+      )}
+      <button className="primary" disabled={waiting} onClick={proceed}>
+        {waiting
+          ? review
+            ? "Applying…"
+            : "Checking files…"
+          : review
+            ? review.update
+              ? "Confirm update"
+              : "Confirm install"
+            : "Check files"}
+      </button>
+    </section>
+  );
+}
+
 function App({ initial }: { initial: Profile }) {
   const [p, setP] = useState(initial),
     [page, setPage] = useState(0),
@@ -369,7 +499,11 @@ function App({ initial }: { initial: Profile }) {
   }
   async function apply() {
     await run(async () => {
-      const result = await api(job, { names: batch, agent: p.agent });
+      const source = inventory?.items.find((i) => i.name === batch[0])?.source;
+      const result =
+        job === "undo" && source
+          ? await api("undo-index", { name: batch[0], agent: p.agent, source })
+          : await api(job, { names: batch, agent: p.agent });
       setInv(result);
       go(2);
       toast(
@@ -895,7 +1029,11 @@ function App({ initial }: { initial: Profile }) {
                     </h4>
                     {inventory.items.map((i) => (
                       <div className="row" key={i.name}>
-                        {get(i.name) ? (
+                        {i.source ? (
+                          <span>
+                            {i.name} · {i.source.repo}
+                          </span>
+                        ) : get(i.name) ? (
                           <button
                             className="link"
                             onClick={() => open(get(i.name))}
@@ -1305,6 +1443,19 @@ function App({ initial }: { initial: Profile }) {
                 <b>{p.agent}</b> · {targets[p.agent]}
               </p>
               {batch.map((n) => {
+                const source = inventory?.items.find(
+                  (i) => i.name === n,
+                )?.source;
+                if (job === "undo" && source)
+                  return (
+                    <section className="review" key={n}>
+                      <b>{n}</b> · {source.repo}
+                      <p>{source.path}</p>
+                      <p>
+                        Installed commit <code>{source.revision}</code>
+                      </p>
+                    </section>
+                  );
                 const s = get(n);
                 return (
                   <section className="review" key={n}>
@@ -1425,11 +1576,18 @@ function App({ initial }: { initial: Profile }) {
                         {p.favorites.includes(s.id) ? "Saved" : "Save"}
                       </button>
                     </div>
-                    <p className="notice warn">
-                      Third-party description and requirements. Review the
-                      pinned files and license before use. This entry is
-                      view-only.
-                    </p>
+                    <IndexInstall
+                      key={s.id}
+                      s={s}
+                      agent={p.agent}
+                      done={(result) => {
+                        setInv(result);
+                        go(2);
+                        toast(
+                          "Installed from the index. Reopen your assistant.",
+                        );
+                      }}
+                    />
                     <h4>Source and requirements</h4>
                     <code>{s.path}</code>
                     <p>
@@ -1556,6 +1714,18 @@ function App({ initial }: { initial: Profile }) {
                     <div className="notice warn">
                       Review only. The upstream folder and its license need
                       independent verification. No package was installed.
+                      {s.shortlistIndexId && desktop && (
+                        <button
+                          onClick={() => {
+                            const match = indexed.find(
+                              (item) => item.id === s.shortlistIndexId,
+                            );
+                            if (match) open(match);
+                          }}
+                        >
+                          Open pinned index entry
+                        </button>
+                      )}
                     </div>
                   )}
                   <div className="prompt">
