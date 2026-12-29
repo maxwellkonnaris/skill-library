@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 mkdirSync("build", { recursive: true });
 const result = await build({
+  absWorkingDir: process.cwd(),
   entryPoints: ["src/main.tsx"],
   bundle: true,
   write: false,
@@ -27,6 +28,6 @@ const licenses = [
 writeFileSync("build/credits.txt", licenses.join("\n\n"));
 execFileSync(
   process.env.PYTHON || (process.platform === "win32" ? "python" : "python3"),
-  ["assemble.py"],
+  ["assemble.py", ...process.argv.slice(2)],
   { stdio: "inherit" },
 );

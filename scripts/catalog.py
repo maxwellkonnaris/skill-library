@@ -11,6 +11,7 @@ import os
 import posixpath
 import re
 import sqlite3
+import sys
 import time
 import urllib.error
 import urllib.parse as url
@@ -20,6 +21,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
+import app_index
+import bundles
+import publications
+import ranking
+import research
+import trending
+import workflows
 
 from common import CODE_EXT, body_of, header_problems, parse_frontmatter, scan_text
 from discover import API, RAW, LINK, NOT_REPOS, relevance, tool_specific
@@ -51,8 +59,15 @@ def database(path):
     CREATE TABLE IF NOT EXISTS history (
         id TEXT, observed TEXT, revision TEXT, event TEXT, data TEXT, PRIMARY KEY(id, observed, event));
     CREATE TABLE IF NOT EXISTS runs(started TEXT PRIMARY KEY, finished TEXT, summary TEXT);
+    CREATE TABLE IF NOT EXISTS trends (
+        day TEXT, period TEXT, source TEXT, observed TEXT, items TEXT, PRIMARY KEY(day,period));
     CREATE TABLE IF NOT EXISTS trials(trial TEXT PRIMARY KEY, id TEXT, blob TEXT, data TEXT);
+    CREATE TABLE IF NOT EXISTS research_evidence(source TEXT, data TEXT, PRIMARY KEY(source,data));
+    CREATE TABLE IF NOT EXISTS workflow_files (
+        repo TEXT COLLATE NOCASE, revision TEXT, path TEXT, version INTEGER, data TEXT, status TEXT,
+        PRIMARY KEY(repo,path));
     """)
+    publications.initialize(db, workflows.guides())
     return db
 
 
@@ -62,12 +77,15 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def get(address, raw=False, limit=None):
-    if url.urlsplit(address).netloc not in (
-        "api.github.com",
-        "raw.githubusercontent.com",
-    ) or not address.startswith("https://"):
+    page = address in trending.PAGES.values()
+    if not page and (
+        url.urlsplit(address).netloc not in ("api.github.com", "raw.githubusercontent.com")
+        or not address.startswith("https://")
+    ):
         raise ValueError("unexpected source")
     headers = {"User-Agent": "skill-library-catalog", "Accept": "application/vnd.github+json"}
+    if page:
+        headers.update({"Accept": "text/html", "Accept-Language": "en"})
     token = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
     if token and address.startswith(API + "/"):
         headers["Authorization"] = "Bearer " + token
@@ -148,7 +166,7 @@ def seed(db, cfg, explicit, errors):
     return sources, None if explicit else page
 
 
-def inventory(slug):
+def inventory(slug, all_files=False):
     try:
         meta = get(f"{API}/repos/{slug}")
     except urllib.error.HTTPError as err:
@@ -177,6 +195,8 @@ def inventory(slug):
         for f in tree["tree"]
         if f["type"] == "blob" and f.get("mode") not in ("120000", "160000")
     }
+    if all_files:
+        return info, tree["sha"], files
     groups = {p: [] for p in files if posixpath.basename(p) == "SKILL.md"}
     for path, sha in files.items():
         folder = posixpath.dirname(path)
@@ -247,47 +267,110 @@ def attempt(fn, *args):
         return None, f"{type(exc).__name__}: {str(exc)[:140]}"
 
 
+def optional_scan(issues, stage, scan, *args):
+    """Keep optional source failures separate from the skill crawl."""
+    try:
+        report = scan(*args)
+    except Exception as exc:
+        issues[stage] = f"{type(exc).__name__}: {str(exc)[:300]}"
+        return None
+    if isinstance(report, dict) and report.get("errors"):
+        issues[stage] = report["errors"]
+    return report
+
+
+def extra_scans(args):
+    return (
+        not args.repo and args.repos is None and args.documents is None and not getattr(args, "skills_only", False)
+    )
+
+
+def skill_queue(db, args, sources, budget):
+    known = {r[0].lower() for r in db.execute("SELECT DISTINCT slug FROM skills WHERE active")}
+    ordinary = []
+    for row in db.execute("SELECT * FROM repos WHERE error IS NULL OR error NOT LIKE 'moved to %'"):
+        slug = row["slug"]
+        origins = json.loads(row["origins"])
+        if args.repo:
+            if slug not in sources:
+                continue
+        elif origins and slug.lower() not in known and all(o.startswith("github-trending-") for o in origins):
+            continue
+        ordinary.append(row)
+
+    # Keep the original recheck order even when many repositories share a timestamp.
+    refresh = []
+    if not args.repo and not args.resume and budget >= 10:
+        tried = sorted((r for r in ordinary if r["attempted"]), key=lambda r: r["attempted"])
+        refresh = [r["slug"] for r in tried[:budget // 5]]
+    ordinary.sort(
+        key=lambda r: (r["attempted"] or "", "watchlist" not in json.loads(r["origins"]), digest(r["slug"]))
+    )
+    return list(dict.fromkeys(refresh + [r["slug"] for r in ordinary]))
+
+
+def trending_queue(db, skills, cap):
+    regular = {s.lower() for s in skills}
+    order = trending.priority(db)
+    rows = db.execute(
+        """SELECT slug,attempted FROM repos WHERE origins LIKE '%github-trending-%'
+        AND (error IS NULL OR error NOT LIKE 'moved to %')"""
+    )
+    pending = [(slug, stamp) for slug, stamp in rows if slug.lower() not in regular]
+    pending.sort(key=lambda r: (r[1] or "", order.get(r[0].lower(), len(order)), digest(r[0])))
+    return [slug for slug, _ in pending[:cap]]
+
+
 def crawl(db, args, cfg):
-    start, errors = now(), []
+    start, errors, issues = now(), [], {}
     settings = cfg["catalog"]
     sources, page = seed(db, cfg, args.repo, errors) if not args.resume else ({}, None)
-    queue = [
-        r["slug"]
-        for r in sorted(
-            db.execute("SELECT * FROM repos WHERE error IS NULL OR error NOT LIKE 'moved to %'"),
-            key=lambda r: (
-                r["attempted"] or "",
-                "watchlist" not in json.loads(r["origins"]),
-                digest(r["slug"]),
-            ),
-        )
-        if not args.repo or r["slug"] in sources
-    ]
     budget = args.repos if args.repos is not None else settings["repositories_per_run"]
-    if not args.repo and not args.resume and budget >= 10:
-        refresh = [
-            r[0]
-            for r in db.execute(
-                "SELECT slug FROM repos WHERE attempted IS NOT NULL AND (error IS NULL OR error NOT LIKE 'moved to %') ORDER BY attempted LIMIT ?",
-                (budget // 5,),
-            )
-        ]
-        queue = list(dict.fromkeys(refresh + queue))
-    queue = queue[:budget]
-    print("Seeded", len(sources), "repositories. Inspecting", len(queue), "Source errors", errors, flush=True)
+    cap = 0 if args.repo or getattr(args, "skills_only", False) else budget // 10
+    skills = skill_queue(db, args, sources, budget)
+    queue = skills[:budget - cap]
+    print("Seeded", len(sources), "repositories. Inspection budget", budget, "Source errors", errors, flush=True)
     counts = Counter()
-    with ThreadPoolExecutor(max_workers=settings["workers"]) as pool:
-        for slug, (result, error) in zip(queue, pool.map(lambda s: attempt(inventory, s), queue)):
+    skill_repos_inspected = 0
+
+    def inspect(batch, optional=False):
+        nonlocal skill_repos_inspected
+
+        def read(slug):
+            try:
+                return attempt(inventory, slug)
+            except Exception as exc:
+                if not optional:
+                    raise
+                return None, f"{type(exc).__name__}: {str(exc)[:140]}"
+
+        for slug, (result, error) in zip(batch, pool.map(read, batch)):
             with db:
                 if error:
+                    if optional:
+                        issues.setdefault("trending_repositories", []).append([slug, error])
                     db.execute("UPDATE repos SET error=?,attempted=? WHERE slug=?", (error, start, slug))
                     counts["repo_errors"] += 1
                 else:
                     record(db, slug, *result, start)
                     counts["inspected"] += 1
+                    if not optional:
+                        skill_repos_inspected += 1
                     counts["paths"] += len(result[2])
             if (counts["inspected"] + counts["repo_errors"]) % 25 == 0:
                 print(dict(counts), flush=True)
+
+    with ThreadPoolExecutor(max_workers=settings["workers"]) as pool:
+        # Protect the main queue before optional requests can consume GitHub quota.
+        inspect(queue)
+        if extra_scans(args):
+            optional_scan(issues, "trending", trending.collect, db, get, start)
+        if cap:
+            extra = optional_scan(issues, "trending_order", trending_queue, db, skills, cap) or []
+            remaining = skills[len(queue) : budget - len(extra)]
+            inspect(remaining)
+            queue.extend(remaining)
+            inspect(extra, optional=True)
         limit = args.documents if args.documents is not None else settings["documents_per_run"]
         if limit:
             scope = None
@@ -301,17 +384,22 @@ def crawl(db, args, cfg):
                         )
                     ]
                 )
-            evaluate_pending(db, cfg, pool, limit, counts, scope)
-    summary = dict(counts, sources_failed=errors, discovered=len(sources), search_page=page)
+            evaluate_pending(db, cfg, pool, limit, counts, scope, issues)
+    if extra_scans(args) and not args.resume:
+        optional_scan(issues, "papers", publications.collect, db, publications.DEFAULT_TOPIC, start)
+    summary = dict(
+        counts, sources_failed=errors, discovered=len(sources), search_page=page, optional_errors=issues
+    )
     with db:
         db.execute("INSERT INTO runs VALUES(?,?,?)", (start, now(), json.dumps(summary)))
     print(json.dumps(summary), flush=True)
     if (
-        (queue and not counts["inspected"])
+        (queue and not skill_repos_inspected)
         or (errors and not sources)
         or (counts["document_errors"] and not counts["assessed"])
     ):
         raise RuntimeError("All attempted reads failed in a crawl stage. State preserved for retry.")
+    return start, summary
 
 
 def checks(text, files, cfg):
@@ -362,8 +450,13 @@ def checks(text, files, cfg):
     _, category, terms = relevance(name, desc, {**cfg["topics"], **cfg["catalog"]["categories"]})
     requirements = meta.get("compatibility", "")[:400]
     portable = 100 - 40 * outside - 30 * bool(scripts) - 30 * bool(requirements or meta.get("allowed-tools"))
+    issues = {}
+    workflow = optional_scan(issues, "detection", workflows.detect, text) if not blocked and not problems else None
     return dict(
         version=VERSION,
+        workflow_version=0 if issues else workflows.VERSION,
+        workflow=workflow,
+        **issues,
         name=name,
         description=desc,
         category=category or "Other",
@@ -395,7 +488,7 @@ def read_doc(row, cfg):
     return checks(text, dict(json.loads(row["manifest"])), cfg)
 
 
-def evaluate_pending(db, cfg, pool, limit, counts, scope=None):
+def evaluate_pending(db, cfg, pool, limit, counts, scope=None, issues=None):
     # Round robin across repositories. Give never-attempted documents priority over retries.
     rows = db.execute(
         """SELECT * FROM (
@@ -409,6 +502,8 @@ def evaluate_pending(db, cfg, pool, limit, counts, scope=None):
     for batch in itertools.batched(rows, 48):
         with db:
             for row, (result, error) in zip(batch, pool.map(lambda r: attempt(read_doc, r, cfg), batch)):
+                if result and (issue := result.pop("detection", None)) and issues is not None:
+                    issues.setdefault("workflow_detection", []).append([row["id"], issue])
                 data = json.dumps(result) if result else None
                 db.execute("UPDATE skills SET evaluation=?,error=? WHERE id=?", (data, error, row["id"]))
                 if result:
@@ -522,6 +617,8 @@ def snapshot(db):
            count(CASE WHEN error LIKE 'moved to %' THEN 1 END) AS redirected,
            count(CASE WHEN attempted IS NULL THEN 1 END) AS queued FROM repos""").fetchone()
     )
+    latest = db.execute("SELECT summary FROM runs ORDER BY started DESC LIMIT 1").fetchone()
+    summary["optional_errors"] = json.loads(latest[0]).get("optional_errors", {}) if latest else {}
     summary["last_search_issues"] = next(
         (
             json.loads(r[0])["sources_failed"]
@@ -540,42 +637,56 @@ def snapshot(db):
         status=dict(Counter(r["status"] for r in rows)),
         benchmarked=sum(bool(r["benchmark"]) for r in rows),
     )
-    return {"summary": summary, "skills": rows}
+    profiles, summary["workflows"] = workflows.snapshot(db, rows)
+    trends = trending.snapshot(db, summary["generated"])
+    summary["trending"] = {m: v["coverage"] for m, v in trends.items()}
+    papers = publications.snapshot(db, profiles)
+    summary["papers"] = dict(
+        total=len(papers),
+        reviewed=sum("study" in p for p in papers),
+        independent=sum(p.get("study", {}).get("type") == "Independent report" for p in papers),
+    )
+    return {"summary": summary, "skills": rows, "workflows": profiles, "trending": trends, "papers": papers}
 
 
 def search(data, query="", status="ranked", category="", copies=False, limit=20, offset=0):
-    terms = re.sub("[-_]+", " ", query.lower()).split()
-    phrase = " ".join(terms)
-
-    def priority(r):
-        name = re.sub("[-_]+", " ", r["name"].lower())
-        if name == phrase:
-            return 0
-        if phrase in name:
-            return 1
-        if all(t in name for t in terms):
-            return 2
-        if phrase in r["description"].lower():
-            return 3
-        if phrase in r["category"].lower():
-            return 4
-        return 5
-
-    def match(r):
-        if status != "all" and r["status"] != status:
-            return False
-        if category and r["category"] != category:
-            return False
-        if not copies and r.get("representative", r["id"]) != r["id"]:
-            return False
-        text = " ".join(r[k] for k in ("name", "description", "id", "category", "license")).lower()
-        text = re.sub("[-_]+", " ", text)
-        return all(t in text for t in terms)
-
-    hits = [r for r in data["skills"] if match(r)]
-    if terms:
-        hits.sort(key=priority)
+    repo_only = research.repo_filter(query)
+    publisher = query.strip().lower()
+    direct, eligible = {}, []
+    for r in data["skills"]:
+        if (status != "all" and r["status"] != status) or (category and r["category"] != category):
+            continue
+        key = r["id"] if copies else r.get("representative", r["id"])
+        repo = r.get("repo", "").lower()
+        # Check the publisher before collapsing copies across unrelated repositories.
+        if repo_only is not None:
+            if repo_only and repo == repo_only:
+                direct.setdefault(key, r)
+            continue
+        if publisher and publisher in (repo, repo.partition("/")[0]):
+            direct.setdefault(key, r)
+        if key == r["id"]:
+            eligible.append(r)
+    hits = list(direct.values()) + [r for r in ranking.rank(eligible, query) if r["id"] not in direct]
+    if not copies:
+        groups = {}
+        for row in hits:
+            key = row["name"].lower()
+            if key in groups:
+                groups[key].setdefault("versions", []).append(row)
+            else:
+                groups[key] = row.copy()
+        hits = list(groups.values())
     return dict(total=len(hits), offset=offset, skills=hits[offset : offset + limit])
+
+
+def catalog_page(bundle):
+    def read(name):
+        return Path(__file__).with_name(name).read_text(encoding="utf8")
+
+    page = read("catalog.html").replace("/* RANKING */", read("ranking.mjs"))
+    page = page.replace("<!-- EXPLORER -->", read("explorer.html")).replace("<!-- STUDIO -->", read("studio.html"))
+    return page.replace("__SEARCH_TERMS__", read("search_terms.json")).replace("__GZIP__", bundle)
 
 
 def cell(value):
@@ -589,6 +700,7 @@ def export(db, directory):
 
     data = snapshot(db)
     directory.mkdir(parents=True, exist_ok=False)
+    (directory / "app-index.json.gz").write_bytes(app_index.compress(app_index.compact(data)))
     db.commit()
     with (directory / "index.sqlite3.gz").open("xb") as file:
         import tempfile
@@ -606,7 +718,13 @@ def export(db, directory):
             ):
                 while block := source.read(1024 * 1024):
                     gz.write(block)
-    for name, obj in (("catalog", data), ("summary", data["summary"])):
+    for name, obj in (
+        ("catalog", data),
+        ("summary", data["summary"]),
+        ("workflows", data["workflows"]),
+        ("trending", data["trending"]),
+        ("papers", data["papers"]),
+    ):
         (directory / f"{name}.json").write_text(
             json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf8"
         )
@@ -619,11 +737,17 @@ def export(db, directory):
     with (directory / "history.jsonl").open("w", encoding="utf8") as f:
         for r in db.execute("SELECT * FROM history ORDER BY observed,id"):
             print(json.dumps(dict(dict(r), data=json.loads(r["data"]))), file=f)
+    kit = bundles.kit()
+    bundles.portable(directory / "skill-finder.pyz", kit, data["workflows"], data["papers"])
+    (directory / "atlas.json").write_text(json.dumps(kit["atlas"], indent=2), encoding="utf8")
     bundle = base64.b64encode(
-        gzip.compress((directory / "catalog.json").read_bytes(), compresslevel=5, mtime=0)
+        gzip.compress(
+            json.dumps(dict(data, kit=kit), separators=(",", ":"), ensure_ascii=False).encode(),
+            compresslevel=5,
+            mtime=0,
+        )
     ).decode()
-    page = Path(__file__).with_name("catalog.html").read_text(encoding="utf8")
-    (directory / "Skill-Catalog.html").write_text(page.replace("__GZIP__", bundle), encoding="utf8")
+    (directory / "Skill-Catalog.html").write_text(catalog_page(bundle), encoding="utf8")
     with (directory / "SHA256SUMS").open("x") as file:
         for path in sorted(directory.iterdir()):
             if path.name != "SHA256SUMS":
@@ -643,6 +767,23 @@ def serve(data, port):
                 q = dict(url.parse_qsl(parts.query, max_num_fields=12))
                 if parts.path == "/v1/summary":
                     result = data["summary"]
+                elif parts.path == "/v1/trending":
+                    result = data["trending"].get(q["month"], {}) if "month" in q else data["trending"]
+                elif parts.path == "/v1/papers":
+                    result = research.find_papers(
+                        data["papers"],
+                        q.get("q", ""),
+                        q.get("scope", "all"),
+                        int(q.get("limit", 20)),
+                        int(q.get("offset", 0)),
+                        q.get("measure", ""),
+                        q.get("architecture", ""),
+                    )
+                elif parts.path == "/v1/workflows":
+                    offset = max(0, int(q.pop("offset", 0)))
+                    limit = max(1, min(int(q.pop("limit", 20)), 100))
+                    rows = workflows.search(data["workflows"], q.pop("q", ""), q)
+                    result = dict(total=len(rows), offset=offset, workflows=rows[offset : offset + limit])
                 elif parts.path == "/v1/skills":
                     result = search(
                         data,
@@ -752,12 +893,47 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=ROOT / "catalog-data/index.sqlite3")
     sub = parser.add_subparsers(dest="command", required=True)
+    collect = sub.add_parser(
+        "discover-papers", help="Collect public metadata and unverified repository links"
+    )
+    collect.add_argument("topic", nargs="?", default=publications.DEFAULT_TOPIC)
+    collect.add_argument("--provider", choices=tuple(publications.PROVIDERS), action="append")
+    collect.add_argument("--limit", type=int, default=5, help="Records per provider (1–50)")
+    collect.add_argument(
+        "--pages", type=int, default=0, help="Look for more links in up to 10 arXiv HTML papers"
+    )
+    collect.add_argument(
+        "--scan-repos", type=int, default=0, help="Statically inspect up to 10 linked GitHub repositories"
+    )
+    papers = sub.add_parser("papers")
+    research.paper_args(papers)
+    trends = sub.add_parser("trending", help="Collect GitHub Trending and queue repositories for inspection")
+    trends.add_argument("--month", help="Calendar month to backfill (YYYY-MM, defaults to current UTC month)")
+    scan = sub.add_parser("scan-workflows", help="Read public source files without executing them")
+    scan.add_argument(
+        "--refresh", action="store_true", help="Rescan pinned files from older workflow scanner versions"
+    )
+    scan.add_argument("--repo", action="append")
+    scan.add_argument(
+        "--sources", type=Path, help="JSON list of public repositories, including paper companions"
+    )
+    scan.add_argument("--query", help="GitHub repository search, independent of SKILL.md")
+    scan.add_argument("--indexed", action="store_true", help="Backfill the existing skill snapshot")
+    scan.add_argument("--documents", type=int, default=60)
+    scan.add_argument("--repos", type=int, default=8)
+    find = sub.add_parser("workflows")
+    find.add_argument("query", nargs="?", default="")
+    find.add_argument("--filter", action="append", default=[], metavar="FIELD=LABEL")
+    find.add_argument("--limit", type=int, default=20)
     crawl_args = sub.add_parser("crawl")
     group = crawl_args.add_mutually_exclusive_group()
     group.add_argument("--repo", action="append", help="Only inspect this owner/repo (repeatable)")
     group.add_argument("--resume", action="store_true", help="Use existing queue without another search")
     crawl_args.add_argument("--repos", type=int)
     crawl_args.add_argument("--documents", type=int)
+    crawl_args.add_argument(
+        "--skills-only", action="store_true", help="Skip Trending collection and extra workflow scans"
+    )
     query = sub.add_parser("search")
     query.add_argument("query", nargs="?", default="")
     query.add_argument("--category", default="")
@@ -766,6 +942,11 @@ def main():
     query.add_argument("--limit", type=int, default=20)
     query.add_argument("--offset", type=int, default=0)
     sub.add_parser("stats")
+    sub.add_parser("import-evidence").add_argument("file", type=Path)
+    sub.add_parser("index-text").add_argument("--limit", type=int, default=100)
+    text_query = sub.add_parser("search-text")
+    text_query.add_argument("query")
+    text_query.add_argument("--limit", type=int, default=20)
     sub.add_parser("export").add_argument("directory", type=Path)
     sub.add_parser("serve").add_argument("--port", type=int, default=8765)
     bench = sub.add_parser("benchmark")
@@ -777,14 +958,151 @@ def main():
     bench.add_argument("--repeats", type=int, default=2)
     bench.add_argument("--seed", type=int, default=123)
     args = parser.parse_args()
-    if args.command != "crawl" and not args.db.is_file():
+    if (
+        args.command not in ("crawl", "scan-workflows", "trending", "discover-papers", "papers")
+        and not args.db.is_file()
+    ):
         parser.error("No database. Run crawl first or provide --db.")
     args.db.parent.mkdir(parents=True, exist_ok=True)
     db = database(args.db)
-    if args.command == "crawl":
+    try:
+        run_command(db, args, parser)
+    finally:
+        db.close()
+
+
+def scan_repositories(db, resume):
+    watchlist = [
+        "stanford-oval/storm",
+        "langchain-ai/langgraph",
+        "openai/openai-agents-python",
+        "joshzyj/open-scholar-skill",
+    ]
+    scanned = {r[0].lower() for r in db.execute("SELECT DISTINCT repo FROM workflow_files")}
+    inspected = {
+        r[0].lower()
+        for r in db.execute("SELECT slug FROM repos WHERE checked IS NOT NULL AND error IS NULL")
+    }
+    candidates = [
+        r for r in trending.priority(db) if r in inspected and r not in scanned and r not in watchlist
+    ]
+    watchlist.extend(candidates[:2])
+    return workflows.scan(
+        db,
+        argparse.Namespace(
+            indexed=False,
+            repo=watchlist,
+            repos=len(watchlist) + 4,
+            documents=160,
+            query=None if resume else "multi-agent scientific research",
+        ),
+        sys.modules[__name__],
+    )
+
+
+def run_command(db, args, parser):
+    if args.command == "discover-papers":
+        if not 0 <= args.scan_repos <= 10:
+            parser.error("Choose 0–10 linked repositories")
+        try:
+            report = publications.collect(db, args.topic, now(), args.provider, args.limit, args.pages)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if not report["counts"]:
+            print(json.dumps(report))
+            parser.error("All publication sources failed. Existing records retained.")
+        repos = report["repositories"][: args.scan_repos]
+        if repos:
+            try:
+                report["scan"] = workflows.scan(
+                    db,
+                    argparse.Namespace(
+                        repo=repos, repos=len(repos), documents=15 * len(repos), indexed=False, query=None
+                    ),
+                    sys.modules[__name__],
+                    quiet=True,
+                )
+            except (OSError, RuntimeError, ValueError) as exc:
+                report["errors"]["scan"] = str(exc)
+        print(json.dumps(report))
+    elif args.command == "papers":
+        print(
+            json.dumps(
+                research.find_papers(
+                    publications.snapshot(db, workflows.guides()),
+                    args.query,
+                    args.scope,
+                    args.limit,
+                    args.offset,
+                    args.measure,
+                    args.architecture,
+                )
+            )
+        )
+    elif args.command in ("index-text", "search-text"):
+        index_path = args.db.with_name(args.db.name + ".text.sqlite3")
+        if args.command == "search-text" and not index_path.exists():
+            parser.error("Run index-text first")
+        index = sqlite3.connect(index_path)
+        try:
+            if args.command == "index-text":
+                print(json.dumps(research.index_text(db, index, get, args.limit)))
+            else:
+                found = index.execute(
+                    "SELECT source,snippet(source_text,1,'[',']','…',20) FROM source_text WHERE source_text MATCH ? ORDER BY rank LIMIT ?",
+                    (args.query, max(1, min(args.limit, 100))),
+                )
+                print(json.dumps([dict(source=source, passage=passage) for source, passage in found]))
+        except (ValueError, sqlite3.OperationalError) as exc:
+            parser.error(str(exc))
+        finally:
+            index.close()
+    elif args.command == "import-evidence":
+        try:
+            research.add_evidence(
+                db, snapshot(db)["workflows"], json.loads(args.file.read_text(encoding="utf8"))
+            )
+            print(
+                json.dumps(dict(records=db.execute("SELECT count(*) FROM research_evidence").fetchone()[0]))
+            )
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+    elif args.command == "trending":
+        try:
+            report = trending.collect(db, get, now(), args.month)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if not report["coverage"]:
+            parser.error("No Trending observations for this month. Check source errors above.")
+    elif args.command == "crawl":
         if min(args.repos or 0, args.documents or 0) < 0:
             parser.error("Negative limits are invalid")
-        crawl(db, args, yaml.safe_load((ROOT / "discovery.yaml").read_text()))
+        run = crawl(db, args, yaml.safe_load((ROOT / "discovery.yaml").read_text()))
+        if extra_scans(args):
+            issues = {}
+            indexed = argparse.Namespace(indexed=True, repo=None, query=None, documents=4000, repos=8)
+            optional_scan(issues, "workflows_indexed", workflows.scan, db, indexed, sys.modules[__name__])
+            optional_scan(issues, "workflows", scan_repositories, db, args.resume)
+            if issues:
+                start, summary = run
+                summary["optional_errors"].update(issues)
+                with db:
+                    db.execute(
+                        "UPDATE runs SET finished=?,summary=? WHERE started=?", (now(), json.dumps(summary), start)
+                    )
+                print(json.dumps(summary), flush=True)
+    elif args.command == "scan-workflows":
+        try:
+            workflows.scan(db, args, sys.modules[__name__])
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+    elif args.command == "workflows":
+        if any("=" not in f for f in args.filter):
+            parser.error("Use --filter FIELD=LABEL")
+        rows = workflows.search(
+            snapshot(db)["workflows"], args.query, dict(f.split("=", 1) for f in args.filter)
+        )
+        print(json.dumps(dict(total=len(rows), workflows=rows[: max(0, args.limit)]), indent=2))
     elif args.command == "export":
         export(db, args.directory)
     elif args.command == "serve":

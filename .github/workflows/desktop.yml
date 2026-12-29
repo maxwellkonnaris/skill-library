@@ -22,10 +22,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 22cffe38d39ffdc8b402bc1e506b49e997854238
+          ref: ${{ github.sha }}
       - name: Confirm exact release source and architecture
         run: |
-          test "$(git rev-parse HEAD)" = 22cffe38d39ffdc8b402bc1e506b49e997854238
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(uname -m)" = x86_64
       - uses: actions/setup-python@v5
         with:
@@ -37,9 +37,10 @@ jobs:
       - run: python scripts/build_release.py --check
       - run: python -m unittest discover -s tests
       - run: npm ci --prefix app
-      - run: npm --prefix app run build
+      - run: npm --prefix app run build:release
         env:
           PYTHON: python
+          SKILL_FINDER_INDEX: full
       - run: npm --prefix app test
       - run: python -m unittest discover -s app
       - name: Install browser for packaged app tests
@@ -48,6 +49,7 @@ jobs:
       - name: Package both architecture slices using Python.org universal2
         run: |
           set -euo pipefail
+          python app/assemble.py --verify-release
           curl -fLSs https://www.python.org/ftp/python/3.13.17/python-3.13.17-macos11.pkg -o "$RUNNER_TEMP/python.pkg"
           echo "3053592af66128269efab37fe7851a4894920b27c442aeec99ce4d34d17c07e3  $RUNNER_TEMP/python.pkg" | shasum -a 256 -c -
           pkgutil --check-signature "$RUNNER_TEMP/python.pkg"

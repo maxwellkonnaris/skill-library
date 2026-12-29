@@ -10,6 +10,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from assemble import verify_release_html
+
 APP = Path(__file__).resolve().parent
 ROOT = APP.parent
 RUNTIME = "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
@@ -70,6 +72,7 @@ def main():
     ap.add_argument("--runtime", type=Path)
     ap.add_argument("--browser-test", action="store_true")
     args = ap.parse_args()
+    verify_release_html()
     out = args.destination.resolve()
     out.mkdir(parents=True, exist_ok=False)
     mac = sys.platform == "darwin"

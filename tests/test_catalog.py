@@ -1,4 +1,6 @@
+import gzip
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -62,7 +64,10 @@ class CatalogTests(unittest.TestCase):
         self.scan(repo="three/other", files=[("different", "b")])
         s = c.snapshot(self.db)
         self.assertEqual(s["summary"]["paths"], 47)
-        self.assertEqual(c.search(s, "guide frontend")["total"], 2)
+        grouped = c.search(s, "guide frontend")
+        self.assertEqual(grouped["total"], 1)
+        self.assertEqual(len(grouped["skills"][0]["versions"]), 1)
+        self.assertNotIn("versions", s["skills"][0])
         self.assertEqual(c.search(s, "guide", copies=True)["total"], 47)
         self.assertEqual(c.search(s)["skills"][0]["shared_body"], 47)
         self.assertEqual(c.search(s)["skills"][0]["copies"], 46)
@@ -71,6 +76,63 @@ class CatalogTests(unittest.TestCase):
         self.scan(TEXT.replace("frontend", "frontend code review"))
         self.scan(TEXT.replace("guide", "code-review"), repo="two/other")
         self.assertEqual(c.search(c.snapshot(self.db), "code review")["skills"][0]["name"], "code-review")
+
+    def test_publisher_precedes_mentions_and_can_find_nonrepresentative_copies(self):
+        publishers = json.loads((ROOT / "tests/search_cases.json").read_text())["publishers"]
+        self.scan(TEXT.replace("guide", "brainstorming"), repo="other/clinical-trial")
+        for query, repo in publishers.items():
+            self.scan(TEXT.replace("guide", "brainstorming"), repo=repo, fork=True)
+        self.scan(TEXT.replace("frontend", " ".join(publishers)), repo="other/mentions")
+        data = c.snapshot(self.db)
+        for query, repo in publishers.items():
+            with self.subTest(query=query):
+                result = c.search(data, query.upper())["skills"]
+                self.assertEqual(result[0]["repo"], repo)
+                self.assertEqual(result[0]["name"], "brainstorming")
+                self.assertNotEqual(result[0]["representative"], result[0]["id"])
+                exact = c.search(data, f" REPO: {repo.upper()} ")["skills"]
+                self.assertEqual([r["repo"] for r in exact], [repo])
+                self.assertNotIn("versions", exact[0])
+        self.assertEqual(c.search(data, "repo:other")["total"], 0)
+        self.assertEqual(c.search(data, "repo:other/missing")["total"], 0)
+        self.assertEqual(c.search(data, "repo:other/mentions", category="unrelated")["total"], 0)
+        self.assertEqual(c.search(data, "clinical trial")["total"], 0)
+        self.assertEqual(c.search(data, "brainstorm"), c.search(data, "brainstorming"))
+        self.assertEqual(c.search(data, "brainstorm")["total"], 1)
+
+    def test_shared_search_cases(self):
+        fixture = json.loads((ROOT / "tests/search_cases.json").read_text(encoding="utf8"))
+        data = {"skills": [dict(r, id=str(i), status="ranked") for i, r in enumerate(fixture["rows"])]}
+        for case in fixture["cases"]:
+            with self.subTest(query=case["query"]):
+                hits = c.search(data, case["query"], limit=5)["skills"]
+                names = [r["name"] for r in hits]
+                self.assertTrue(any(re.search(case["expected"], name) for name in names), names)
+        self.assertEqual(c.search(data, "zqxvflorb")["total"], 0)
+        self.assertEqual(c.search(data, "citations"), c.search(data, "citation"))
+        exact = c.search(data, "power-analysis", limit=1)["skills"][0]
+        self.assertEqual(exact["name"], "power-analysis")
+        self.assertIn("statistical", exact["description"].lower())
+        self.assertIn("FPGA", exact["versions"][0]["description"])
+
+    def test_rank_before_grouping_and_pagination(self):
+        def row(name, score, category="x"):
+            return dict(
+                name=name,
+                description="poster",
+                id=str(score),
+                status="ranked",
+                score=score,
+                category=category,
+            )
+
+        data = {"skills": [row("a", 99), row("poster", 1), row("b", 80), row("a", 100, "y")]}
+        self.assertEqual(c.search(data, "poster", limit=1)["skills"][0]["name"], "poster")
+        page = c.search(data, "poster", limit=1, offset=1)
+        self.assertEqual(page["total"], 3)
+        self.assertEqual(page["skills"][0]["score"], 100)
+        self.assertEqual(page["skills"][0]["versions"][0]["score"], 99)
+        self.assertNotIn("versions", c.search(data, "poster", category="x")["skills"][1])
 
     def test_flags_and_licensing(self):
         for text, meta, status in [
@@ -101,11 +163,70 @@ class CatalogTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c.inventory("one/demo")
 
+    def test_optional_rate_limits_preserve_assessed_skills_and_export(self):
+        docs = [("a/SKILL.md", blob(TEXT), [("SKILL.md", blob(TEXT))])]
+        for stage in ("trending", "papers", "workflows_indexed", "workflows", "workflow_detection"):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as temp:
+                db_path = Path(temp) / "crawl.db"
+                out = Path(temp) / "export"
+                db = c.database(db_path)
+                seeded = c.seed(db, CFG, ["one/demo"], [])
+                db.close()
+                limited = RuntimeError("GitHub rate limit reached")
+                with (
+                    patch.object(c, "seed", return_value=seeded),
+                    patch.object(c, "inventory", return_value=(META, "b" * 40, docs)),
+                    patch.object(c, "get", return_value=TEXT),
+                    patch.object(
+                        c.trending, "collect", side_effect=limited if stage == "trending" else None, return_value={}
+                    ),
+                    patch.object(
+                        c.publications, "collect",
+                        return_value={"errors": {"arxiv": "HTTP 429"}} if stage == "papers" else {},
+                    ),
+                    patch.object(
+                        c.workflows, "detect",
+                        side_effect=limited if stage == "workflow_detection" else None, return_value=None,
+                    ),
+                    patch.object(
+                        c.workflows, "scan",
+                        side_effect=[
+                            limited if stage == "workflows_indexed" else {},
+                            limited if stage == "workflows" else {},
+                        ],
+                    ) as scan,
+                    patch.object(sys, "argv", ["catalog.py", "--db", str(db_path), "crawl"]),
+                ):
+                    c.main()
+                    self.assertEqual(scan.call_count, 2)
+                with patch.object(sys, "argv", ["catalog.py", "--db", str(db_path), "export", str(out)]):
+                    c.main()
+                summary = json.loads((out / "summary.json").read_text())
+                self.assertEqual(list(summary["optional_errors"]), [stage])
+                self.assertRegex(str(summary["optional_errors"][stage]), "429|rate limit")
+                self.assertEqual(summary["assessed"], 1)
+                data = json.loads((out / "catalog.json").read_text())
+                self.assertEqual(c.search(data, "guide")["skills"][0]["name"], "guide")
+                self.assertTrue((out / "Skill-Catalog.html").is_file())
+
     def test_private_repo_excluded(self):
         with patch.object(c, "get", return_value=dict(full_name="one/demo", private=True)) as get:
             with self.assertRaises(ValueError):
                 c.inventory("one/demo")
             self.assertEqual(get.call_count, 1)
+
+    def test_app_index_only_contains_ranked_representatives(self):
+        self.scan(n=2)
+        self.scan(repo="other/unranked", license="unknown")
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / "snapshot"
+            c.export(self.db, out)
+            index = json.loads(gzip.decompress((out / "app-index.json.gz").read_bytes()))
+            self.assertEqual(len(index["rows"]), 1)
+            row = index["rows"][0]
+            self.assertEqual(row["repo"], "one/demo")
+            self.assertEqual(set(row), set(c.app_index.FIELDS))
+            self.assertEqual(index["date"], json.loads((out / "summary.json").read_text())["generated"][:10])
 
     def test_export_and_csv(self):
         self.scan(TEXT.replace("guide", "=2+2").replace("testing", "</script><img> testing"))

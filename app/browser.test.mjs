@@ -1,5 +1,5 @@
 import { chromium } from "@playwright/test";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { readFileSync, mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,10 +23,182 @@ const query = (text) => page.getByRole("searchbox").fill(text);
 let child;
 try {
   await page.context().setOffline(true);
+  const fixture = JSON.parse(
+    readFileSync("../tests/search_cases.json", "utf8"),
+  );
+  const indexPage = join(home, "index.html");
+  execFileSync(
+    process.env.PYTHON || "python",
+    [
+      "-c",
+      `
+import base64, gzip, json, sys
+from pathlib import Path
+sys.path.insert(0, "../scripts")
+from catalog import bundles, catalog_page, database, snapshot
+rows = json.load(sys.stdin)
+skills = [dict(r, id=str(i), status="ranked", repo=r.get("repo","sample"), category="Other", license="MIT",
+               stars=0, first_seen="", benchmark=[], source="") for i,r in enumerate(rows)]
+summary = dict(generated="2026-12-22",status={},paths=len(rows),ranked_distinct=len(rows),
+               inspected=1,assessed=len(rows),repositories=1,queued=0,repository_errors=0,benchmarked=0)
+data = snapshot(database(":memory:"))
+data["summary"].update(summary)
+bundle = gzip.compress(json.dumps(dict(data, skills=skills, kit=bundles.kit())).encode())
+Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),encoding="utf8")
+`,
+      indexPage,
+    ],
+    {
+      input: JSON.stringify([
+        ...fixture.rows,
+        {
+          name: "mention",
+          description: Object.keys(fixture.publishers).join(" "),
+          repo: "other/clinical-trial",
+          score: 100,
+        },
+        ...Object.values(fixture.publishers).map((repo) => ({
+          repo,
+          name: "brainstorming",
+          description: "Generate ideas",
+          score: 1,
+        })),
+      ]),
+    },
+  );
+  await page.goto(pathToFileURL(indexPage).href);
+  await page.waitForSelector("#rows article");
+  assert.equal(
+    await page.locator("#nav button").first().innerText(),
+    "Skill index",
+  );
+  assert.equal(
+    await page.locator('#nav [aria-pressed="true"]').innerText(),
+    "Skill index",
+  );
+  const headings = page.locator("#rows > article > div > h2");
+  for (const { query: text, expected } of fixture.cases) {
+    await query(text);
+    const names = (await headings.allTextContents()).slice(0, 5);
+    assert(
+      names.some((name) => new RegExp(expected).test(name)),
+      text + " · " + names.join(", "),
+    );
+  }
+  await query("power-analysis");
+  assert.equal(await headings.first().innerText(), "power-analysis");
+  await page.getByText("1 other matching version", { exact: true }).click();
+  await page.locator("#rows article article").getByText(/FPGA/).waitFor();
+  await page.check("#copies");
+  assert.equal(
+    (await headings.allTextContents()).filter(
+      (name) => name === "power-analysis",
+    ).length,
+    2,
+  );
+  await query("zqxvflorb");
+  assert.equal(await headings.count(), 0);
+  await page.uncheck("#copies");
+  for (const [text, repo] of Object.entries(fixture.publishers)) {
+    await query(text.toUpperCase());
+    assert(
+      (
+        await page.locator("#rows > article .meta").first().innerText()
+      ).startsWith(repo + " ·"),
+    );
+    await query(" REPO: " + repo.toUpperCase() + " ");
+    assert.deepEqual(await headings.allTextContents(), ["brainstorming"]);
+    assert(
+      (await page.locator("#rows .meta").innerText()).startsWith(repo + " ·"),
+    );
+  }
+  await query("repo:other");
+  assert.equal(await headings.count(), 0);
+  await query("brainstorm");
+  assert.deepEqual(await headings.allTextContents(), ["brainstorming"]);
+  await query("clinical trial");
+  assert(!(await headings.allTextContents()).includes("mention"));
+  console.log("Offline index search cases and expandable versions OK");
   await page.goto(pathToFileURL(resolve("build/Skill-Finder.html")).href);
   await page.waitForSelector("article");
   assert.equal(await page.locator("article").count(), 30);
-  await click("Released");
+  await click("Next");
+  await page.getByText(/^Page 2 of /).waitFor();
+  await query("codebase-design");
+  const unreviewed = "From the index, not reviewed";
+  const design = page
+    .locator("article")
+    .filter({ hasText: "mattpocock/skills" })
+    .filter({
+      has: page.getByRole("button", { name: "codebase-design", exact: true }),
+    });
+  await design.getByText(unreviewed, { exact: true }).waitFor();
+  await design.locator("h3 button").click();
+  const dialog = page.locator("dialog");
+  await dialog.getByText(unreviewed, { exact: true }).waitFor();
+  assert.match(
+    await dialog.locator("a").getAttribute("href"),
+    /^https:\/\/github\.com\/mattpocock\/skills\/blob\/[0-9a-f]{40}\/.*SKILL\.md$/,
+  );
+  assert.equal(
+    await dialog
+      .getByRole("button", { name: /Save ZIP|Save \.skill|Review install/ })
+      .count(),
+    0,
+  );
+  await close();
+  await query("systematic review");
+  await page
+    .getByRole("button", { name: "Save literature-review", exact: true })
+    .waitFor();
+  assert(
+    (await page.locator("article h3").allTextContents())
+      .slice(0, 2)
+      .includes("Review the literature"),
+  );
+  await query("brainstorming");
+  const versions = page
+    .locator("article")
+    .filter({
+      has: page.locator("h3").getByText("brainstorming", { exact: true }),
+    });
+  await versions.locator("summary").click();
+  assert.equal(await versions.count(), 1);
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Save brainstorming", exact: true })
+      .count(),
+    1,
+  );
+  const alternative = versions.locator(".versions button").first();
+  const altRepo = await alternative.locator("b").innerText();
+  await alternative.click();
+  await dialog.getByText(unreviewed, { exact: true }).waitFor();
+  assert.equal((await dialog.locator("a").innerText()).trim(), altRepo);
+  await close();
+  await click("Index");
+  await query("repo:OBRA/SUPERPOWERS");
+  await page
+    .locator("article")
+    .getByRole("button", { name: "dispatching-parallel-agents", exact: true })
+    .waitFor();
+  assert.equal(await versions.count(), 0);
+  assert(
+    (await page.locator("article .base small").allTextContents()).every(
+      (r) => r === "obra/superpowers",
+    ),
+  );
+  await query("");
+  await click("Reviewed");
+  await page
+    .locator("article")
+    .getByText("Reviewed", { exact: true })
+    .first()
+    .waitFor();
+  assert.equal(await page.locator("article").count(), 18);
+  console.log(
+    "Paged offline app index, pinned source, publisher and review labels OK",
+  );
   const expected = JSON.parse(readFileSync("build/packages.json"));
   for (let i = 0; i < 18; i++) {
     await page.locator("article h3 button").nth(i).click();
@@ -123,6 +295,18 @@ try {
   const res = await fetch(url + "api", { method: "POST", body: "{}" });
   assert.equal(res.status, 403);
   await page.goto(url);
+  await click("Index");
+  await query("brainstorming");
+  await click("brainstorming");
+  await dialog.getByText(unreviewed, { exact: true }).waitFor();
+  assert(!(await dialog.locator("a").innerText()).includes("obra/superpowers"));
+  assert.equal(
+    await dialog
+      .getByRole("button", { name: /install|Save ZIP|Save \.skill/i })
+      .count(),
+    0,
+  );
+  await close();
   await click("My library");
   await click("Scan installed skills");
   await page.getByText("0 installed", { exact: false }).waitFor();

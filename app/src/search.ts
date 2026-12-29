@@ -1,3 +1,6 @@
+import { createRanker, publisherQuery } from "../../scripts/ranking.mjs";
+import rules from "../../scripts/search_terms.json" with { type: "json" };
+
 export type Skill = {
   id: string;
   name: string;
@@ -13,8 +16,12 @@ export type Skill = {
   scripts?: string[];
   flags: string[];
   candidate?: boolean;
+  indexed?: boolean;
+  path?: string;
+  newerRevision?: { link: string; pushed: string };
   stars?: number;
   fit?: number;
+  score?: number;
   lines?: number;
   pushed?: string;
   commit?: string;
@@ -24,6 +31,33 @@ export type Skill = {
   copies_found?: number;
   count?: number;
 };
+export function reconcileSources(packages: Skill[], index: Skill[]) {
+  const source = (s: Skill) => s.repo.toLowerCase() + "/" + s.path;
+  const reviewed = new Map(
+    packages.filter((s) => !s.candidate && s.path).map((s) => [source(s), s]),
+  );
+  const updates = new Map<Skill, Skill>();
+  const indexed = index.filter((s) => {
+    const local = reviewed.get(source(s));
+    if (!local) return true;
+    // Push dates describe the repository. The skill files may be identical.
+    if (
+      local.commit &&
+      s.commit &&
+      local.commit !== s.commit &&
+      local.pushed &&
+      s.pushed &&
+      s.pushed > local.pushed
+    ) {
+      updates.set(local, {
+        ...local,
+        newerRevision: { link: s.link, pushed: s.pushed },
+      });
+    }
+    return false;
+  });
+  return { rows: packages.map((s) => updates.get(s) || s), indexed };
+}
 export type Trial = {
   task: string;
   plain: number;
@@ -42,47 +76,34 @@ export type Profile = {
   repos: string[];
   ready: boolean;
 };
-const stop = new Set(
-  "an a I the in on write us for how why many what whose do i with me my of need help to please are want should is am we can could use at and you would like this that from about"
-    .toLowerCase()
-    .split(" "),
-);
-const norm = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-const synonyms: Record<string, string> = {
-  experiments: "experiment",
-  manuscripts: "manuscript",
-  citing: "citations",
-  participants: "participant",
-  papers: "paper",
-  bugs: "bug",
-  studies: "study",
-  reviewing: "review",
-  reviewers: "reviewer",
-  analyzing: "analyze",
-  analyse: "analyze",
-  references: "reference",
-  tests: "test",
-  sizes: "size",
-  replicates: "replicate",
-  subjects: "subject",
-  samples: "sample",
-  designing: "design",
-  planning: "plan",
-  analysing: "analyze",
-};
-function words(text: string) {
-  return [
-    ...new Set(
-      norm(text)
-        .split(" ")
-        .filter((w) => w && !stop.has(w))
-        .map((w) => synonyms[w] || w),
-    ),
-  ];
+const { rank, words, prepare } = createRanker(rules);
+type Document = { s: Skill; name: string; score?: number; description: string };
+const documents = new WeakMap<Skill, Document>();
+function documentFor(s: Skill) {
+  let doc = documents.get(s);
+  if (!doc) {
+    doc = {
+      s,
+      name: s.name,
+      score: s.score,
+      description: s.indexed
+        ? s.desc
+        : [s.desc, s.title, s.tags, s.cat].filter(Boolean).join(" "),
+    };
+    documents.set(s, doc);
+  }
+  return doc;
+}
+
+// Fill the ranker's weak cache between paints instead of doing all tokenization on the first key.
+export function prepareIndex(rows: Skill[]) {
+  let offset = 0;
+  function next() {
+    const end = Math.min(offset + 250, rows.length);
+    while (offset < end) prepare(documentFor(rows[offset++]));
+    if (offset < rows.length) setTimeout(next, 0);
+  }
+  setTimeout(next, 0);
 }
 export const topics: Record<string, string[]> = {
   Research: [
@@ -117,54 +138,6 @@ export const notes: Record<string, string> = {
   "skill-finder":
     "Recommends skills from a bundled snapshot. It cannot inspect your installed folders.",
 };
-export function score(s: Skill, q: string, p: Profile, installed: string[]) {
-  const query = words(q),
-    tags = words(s.tags + " " + s.name + " " + s.title),
-    other = words(s.desc + " " + s.cat);
-  const hit = query.filter((w) => tags.includes(w) || other.includes(w));
-  let match = hit.reduce((sum, w) => sum + (tags.includes(w) ? 5 : 1), 0);
-  if (query.length && query.every((w) => tags.includes(w))) match += 12;
-  if (
-    q.trim() &&
-    (q.trim().toLowerCase() === s.name || norm(s.title) === norm(q))
-  )
-    match += 50;
-  if (query.length > 1 && norm(s.tags).includes(query.join(" "))) match += 6;
-  if (
-    query.length >= 2 &&
-    hit.length === 1 &&
-    [
-      "design",
-      "review",
-      "research",
-      "study",
-      "data",
-      "plan",
-      "test",
-      "paper",
-    ].includes(hit[0])
-  )
-    match = 0;
-  const interests = p.interests.filter((t) => topics[t]?.includes(s.cat));
-  const custom = words(p.topics).filter(
-    (w) => tags.includes(w) || other.includes(w),
-  );
-  const known = installed.includes(s.name);
-  const votes = p.ratings[s.id] || 0;
-  const preference =
-    interests.length * 3 +
-    custom.length * 4 +
-    votes * 6 +
-    (p.favorites.includes(s.id) ? 2 : 0);
-  const why = [
-    ...hit,
-    ...custom,
-    ...interests,
-    ...(votes > 0 ? ["Rated useful"] : []),
-    ...(p.favorites.includes(s.id) ? ["Saved"] : []),
-  ];
-  return { s, match, preference, known, why: [...new Set(why)] };
-}
 export function ranked(
   rows: Skill[],
   q: string,
@@ -172,17 +145,110 @@ export function ranked(
   installed: string[],
   personal = false,
 ) {
-  return rows
-    .map((s) => score(s, q, p, installed))
+  const customTopics = words(p.topics);
+  const { repoOnly, matches } = publisherQuery(q);
+  const docs = rows
     .filter(
-      (x) =>
-        (!q.trim() || x.match > 0) &&
-        (!personal || (!x.known && p.ratings[x.s.id] !== -1)),
+      (s) =>
+        !personal || (!installed.includes(s.name) && p.ratings[s.id] !== -1),
     )
+    .map(documentFor);
+  const browsing = !q.trim();
+  const publishers = new Set(
+    browsing ? [] : docs.filter(({ s }) => matches(s.repo || "")),
+  );
+  const hits = repoOnly
+    ? []
+    : rank(docs, q).filter(({ row }) => !publishers.has(row));
+  for (const row of publishers)
+    hits.push({ row, exact: false, match: 0, hit: [] });
+  const favorites = new Set(p.favorites);
+  const sorted = hits
+    .map(({ row, match, hit, exact }) => {
+      const s: Skill = row.s;
+      const interests = p.interests.filter((t) => topics[t]?.includes(s.cat));
+      const tags = customTopics.length
+        ? words(s.name + " " + row.description)
+        : [];
+      const custom = customTopics.filter((w) => tags.includes(w));
+      const votes = Math.sign(p.ratings[s.id] || 0);
+      const favorite = favorites.has(s.id);
+      // Scale only existing matches. Even a saved, up-rated skill gets at most 40%.
+      const relevance = match * (1 + 0.25 * votes + (favorite ? 0.15 : 0));
+      const preference =
+        interests.length * 3 +
+        custom.length * 4 +
+        votes * 6 +
+        (favorite ? 2 : 0);
+      const why = [
+        ...hit,
+        ...custom,
+        ...interests,
+        ...(votes > 0 ? ["Rated useful"] : []),
+        ...(favorite ? ["Saved"] : []),
+      ];
+      return {
+        s,
+        versions: [] as Skill[],
+        publisher: publishers.has(row),
+        match,
+        relevance,
+        exact,
+        preference,
+        known: installed.includes(s.name),
+        why: [...new Set(why)],
+      };
+    })
     .sort(
       (a, b) =>
-        b.match - a.match ||
+        Number(b.publisher) - Number(a.publisher) ||
+        Number(b.exact) - Number(a.exact) ||
+        b.relevance - a.relevance ||
+        (browsing
+          ? b.preference - a.preference ||
+            Number(!!a.s.indexed) - Number(!!b.s.indexed)
+          : 0) ||
+        (b.s.score ?? 0) - (a.s.score ?? 0) ||
         b.preference - a.preference ||
         Number(!!a.s.candidate) - Number(!!b.s.candidate),
     );
+  // Group after filtering and ranking so the strongest matching source stays visible.
+  const byName = new Map<string, (typeof sorted)[number]>();
+  const results = sorted.filter((hit) => {
+    if (!hit.s.indexed) return true;
+    const name = hit.s.name.toLowerCase();
+    const first = byName.get(name);
+    if (!first) {
+      byName.set(name, hit);
+      return true;
+    }
+    first.versions.push(hit.s);
+    return false;
+  });
+  // Reserve one first-row position only for a competitive, complete editorial match.
+  // Exact names, direct publishers and the best search result keep their positions.
+  const terms = words(q);
+  if (
+    terms.length >= 2 &&
+    !publishers.size &&
+    byName.size &&
+    results.length > 1
+  ) {
+    const threshold = Math.max(...results.map((hit) => hit.match)) * 0.65;
+    const reviewed = results.findIndex(({ s, match }) => {
+      if (
+        s.candidate ||
+        s.indexed ||
+        match < threshold ||
+        p.ratings[s.id] === -1
+      )
+        return false;
+      const cues = words([s.name, s.title, s.tags].join(" "));
+      return terms.every((word) => cues.includes(word));
+    });
+    if (reviewed > 1 && !results[1].exact) {
+      results.splice(1, 0, results.splice(reviewed, 1)[0]);
+    }
+  }
+  return results;
 }

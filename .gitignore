@@ -8,3 +8,5 @@ app/test-results/
 *.spec
 .venv/
 /catalog-data/
+*.text.sqlite3*
+/.skill-finder/

@@ -88,12 +88,13 @@ def serve(home, launch=True):
                         elif op in ("install", "undo"):
                             value = library.change(d["agent"], d["names"], op == "undo")
                         elif op in ("quit", "ping"):
-                            if op == "quit":
-                                stop.set()
                             value = True
                         else:
                             raise ValueError("Unknown operation.")
                 self.send({"value": value})
+                # The request thread is a daemon. Acknowledge quit before the main thread can exit.
+                if op == "quit":
+                    stop.set()
             except HTTPError as e:
                 self.send(
                     {

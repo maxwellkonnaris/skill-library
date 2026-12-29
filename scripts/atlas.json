@@ -1,0 +1,233 @@
+{
+  "statistical-analysis": {
+    "title": "Statistical analysis",
+    "pattern": "Analyst and independent reviewer",
+    "goal": "State the estimand, sampling unit and uncertainty before selecting a method.",
+    "checkpoint": "Approve the design and primary contrast before fitting.",
+    "limitation": "Reviewers can repeat the same modeling error. Request a separate check of assumptions.",
+    "steps": [
+      {
+        "skill": "statistical-analysis",
+        "role": "Analyst",
+        "output": "Analysis plan, diagnostics, effect estimates and intervals"
+      },
+      {
+        "skill": "critical-code-reviewer",
+        "role": "Implementation reviewer",
+        "output": "Check data exclusions, leakage and code against the plan"
+      },
+      {
+        "skill": "peer-review",
+        "role": "Methods reviewer",
+        "output": "Interpretation, unresolved assumptions and limitations"
+      }
+    ]
+  },
+  "experimentation": {
+    "title": "Experimentation",
+    "pattern": "Design and power review",
+    "goal": "Turn competing explanations into a discriminating experiment.",
+    "checkpoint": "Confirm the experimental unit, controls, blocking and effect range.",
+    "limitation": "Power is conditional on the design and assumed effects. No dedicated design skill is included.",
+    "steps": [
+      {
+        "skill": "hypothesis-generation",
+        "role": "Hypothesis lead",
+        "output": "Falsifiable predictions and competing explanations"
+      },
+      {
+        "skill": "statistical-power",
+        "role": "Power analyst",
+        "output": "Design assumptions and precision or power scenarios"
+      },
+      {
+        "skill": "peer-review",
+        "role": "Design reviewer",
+        "output": "Confounding, measurement and feasibility concerns"
+      }
+    ]
+  },
+  "literature-review": {
+    "title": "Literature review",
+    "pattern": "Evidence synthesis with citation checks",
+    "goal": "Trace a research claim back to the underlying studies.",
+    "checkpoint": "Agree on eligibility criteria before screening.",
+    "limitation": "A resolved identifier does not establish support for a claim.",
+    "steps": [
+      {
+        "skill": "literature-review",
+        "role": "Researcher",
+        "output": "Search log, inclusion decisions and evidence table"
+      },
+      {
+        "skill": "citation-management",
+        "role": "Citation checker",
+        "output": "Checked identifiers and mismatched claims"
+      },
+      {
+        "skill": "peer-review",
+        "role": "Evidence reviewer",
+        "output": "Contradictions, selection bias and gaps"
+      }
+    ]
+  },
+  "replication": {
+    "title": "Replication",
+    "pattern": "Independent reconstruction",
+    "goal": "Reconstruct a result from a frozen specification.",
+    "checkpoint": "Freeze inputs, versions, tolerances and success criteria. Keep prior estimates hidden during reconstruction.",
+    "limitation": "Review alone cannot establish replication. Record failed reruns.",
+    "steps": [
+      {
+        "skill": "statistical-analysis",
+        "role": "Independent analyst",
+        "output": "Reconstructed estimates and uncertainty"
+      },
+      {
+        "skill": "critical-code-reviewer",
+        "role": "Implementation reviewer",
+        "output": "Dependency and implementation differences"
+      },
+      {
+        "skill": "verification-before-completion",
+        "role": "Verifier",
+        "output": "Evidence of rerun and comparison to fixed tolerances"
+      }
+    ]
+  },
+  "hypothesis-generation": {
+    "title": "Hypothesis generation",
+    "pattern": "Competing explanations",
+    "goal": "Find explanations that make different predictions.",
+    "checkpoint": "Select observations that can falsify each hypothesis.",
+    "limitation": "Shared assumptions can make apparently independent ideas redundant.",
+    "steps": [
+      {
+        "skill": "literature-review",
+        "role": "Researcher",
+        "output": "Prior findings and contradictory evidence"
+      },
+      {
+        "skill": "hypothesis-generation",
+        "role": "Hypothesis lead",
+        "output": "Distinct hypotheses and discriminating observations"
+      },
+      {
+        "skill": "scientific-problem-selection",
+        "role": "Prioritizer",
+        "output": "Ranked questions with reasons and feasibility constraints"
+      }
+    ]
+  },
+  "peer-review": {
+    "title": "Peer review",
+    "pattern": "Separate methods and citation reviews",
+    "goal": "Assess whether conclusions follow from data and sources.",
+    "checkpoint": "Resolve divergent reviews before making a recommendation.",
+    "limitation": "Agreement among reviewers can conceal shared bias.",
+    "steps": [
+      {
+        "skill": "statistical-analysis",
+        "role": "Methods reviewer",
+        "output": "Assumptions, effect sizes and uncertainty checks"
+      },
+      {
+        "skill": "citation-management",
+        "role": "Citation reviewer",
+        "output": "Claim to source audit"
+      },
+      {
+        "skill": "peer-review",
+        "role": "Lead reviewer",
+        "output": "Prioritized findings with dissent preserved"
+      }
+    ]
+  },
+  "method-development": {
+    "title": "Method development",
+    "pattern": "Propose, test and challenge",
+    "goal": "Compare a proposed estimator against a prespecified baseline.",
+    "checkpoint": "Choose data-generating scenarios and metrics before comparing results.",
+    "limitation": "Optimizing against one simulation can obscure poor generalization.",
+    "steps": [
+      {
+        "skill": "scientific-problem-selection",
+        "role": "Problem lead",
+        "output": "Target, baseline and decision criteria"
+      },
+      {
+        "skill": "statistical-analysis",
+        "role": "Analyst",
+        "output": "Assumptions, error metrics and sensitivity analyses"
+      },
+      {
+        "skill": "test-driven-development",
+        "role": "Test author",
+        "output": "Reference cases and regression tests"
+      },
+      {
+        "skill": "critical-code-reviewer",
+        "role": "Independent auditor",
+        "output": "Discrepancies and untested failure modes"
+      }
+    ]
+  },
+  "scientific-discovery": {
+    "title": "Scientific discovery",
+    "pattern": "Iterative hypothesis testing",
+    "goal": "Update a research question in light of conflicting evidence.",
+    "checkpoint": "Set a stopping rule and reserve an independent test.",
+    "limitation": "Repeated selection on a holdout biases conclusions.",
+    "steps": [
+      {
+        "skill": "scientific-problem-selection",
+        "role": "Research lead",
+        "output": "Decision and information needed"
+      },
+      {
+        "skill": "hypothesis-generation",
+        "role": "Proposer",
+        "output": "Falsifiable alternatives"
+      },
+      {
+        "skill": "statistical-analysis",
+        "role": "Evaluator",
+        "output": "Comparison against the prespecified metric"
+      },
+      {
+        "skill": "peer-review",
+        "role": "Critic",
+        "output": "Decision to stop, revise or seek new evidence"
+      }
+    ]
+  },
+  "software-review": {
+    "title": "Code review",
+    "pattern": "Test and verify",
+    "goal": "Check a change against reproducible failures.",
+    "checkpoint": "Review the diff before accepting any change.",
+    "limitation": "Passing tests can miss regressions outside their coverage.",
+    "steps": [
+      {
+        "skill": "critical-code-reviewer",
+        "role": "Reviewer",
+        "output": "Reproducible defect and expected behavior"
+      },
+      {
+        "skill": "systematic-debugging",
+        "role": "Investigator",
+        "output": "Root cause and minimal reproduction"
+      },
+      {
+        "skill": "test-driven-development",
+        "role": "Test author",
+        "output": "Regression coverage"
+      },
+      {
+        "skill": "verification-before-completion",
+        "role": "Verifier",
+        "output": "Results with limitations"
+      }
+    ]
+  }
+}
