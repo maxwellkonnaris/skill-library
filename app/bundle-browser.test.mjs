@@ -1,6 +1,7 @@
 // Run with a catalog export, e.g. node bundle-browser.test.mjs ../snapshot/Skill-Catalog.html
 import assert from "node:assert/strict";
-import { pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 import { unzipSync } from "fflate";
 
@@ -40,6 +41,7 @@ try {
   if (hasLinks) await external.selectOption("0");
   const source = hasLinks ? await cards.nth(1).locator("a").getAttribute("href") : null;
   await page.click("#teamBundle");
+  await page.selectOption("#assistant", "claude");
   const draft = await save("downloadPlan"),
     plan = JSON.parse(draft);
   assert.deepEqual(
@@ -52,9 +54,23 @@ try {
   assert.equal(plan.workflow.checkpoint, "Review before reporting");
   if (hasLinks) assert.equal(plan.references[0].source, source);
   await page.click("#blank");
+  await page.selectOption("#assistant", "codex");
   await page.setInputFiles("#importPlan", { name: "plan.json", mimeType: "application/json", buffer: draft });
   await page.waitForFunction(() => document.getElementById("bundleName").value === "my-study");
-  const zip = unzipSync(await save("downloadZip"));
+  assert.equal(await page.inputValue("#assistant"), "claude");
+  const archive = await save("downloadZip");
+  const zip = unzipSync(archive);
+  assert.match(new TextDecoder().decode(zip["WORKFLOW.md"]), /--target claude/);
+  execFileSync(process.env.PYTHON || "python", ["-c", `
+import sys, tempfile
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from bundles import load
+with tempfile.TemporaryDirectory() as root:
+    path = Path(root) / "browser.zip"
+    path.write_bytes(sys.stdin.buffer.read())
+    load(path)
+`, fileURLToPath(new URL("../scripts/", import.meta.url))], { input: archive });
   assert.deepEqual(JSON.parse(new TextDecoder().decode(zip["bundle.json"])), plan);
   assert.deepEqual(
     [

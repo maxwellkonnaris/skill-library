@@ -97,7 +97,7 @@ class BundleTests(unittest.TestCase):
 
     def test_tampering_and_traversal(self):
         self.build("replication")
-        for key in ("skills/critical-code-reviewer/SKILL.md", "skills/critical-code-reviewer/../file"):
+        for key in ("skills/critical-code-reviewer/SKILL.md", "skills/critical-code-reviewer/../file", "WORKFLOW.md"):
             changed = self.path / (key.split("/")[-1] + ".zip")
             with zipfile.ZipFile(self.path / "replication.zip") as src, zipfile.ZipFile(changed, "x") as dst:
                 for entry in src.namelist():
@@ -108,6 +108,17 @@ class BundleTests(unittest.TestCase):
                 b.load(changed)
         with self.assertRaises(ValueError):
             b.plan(self.data, skills=["unreviewed"])
+
+    def test_extracted_guide_must_match_plan(self):
+        self.build("replication")
+        folder = self.path / "unpacked"
+        with zipfile.ZipFile(self.path / "replication.zip") as source:
+            source.extractall(folder)
+        b.load(folder)
+        with (folder / "WORKFLOW.md").open("a") as guide:
+            guide.write("Unexpected extra step")
+        with self.assertRaisesRegex(ValueError, "WORKFLOW.md"):
+            b.load(folder)
 
     def test_failed_activation_rolls_back(self):
         pair = self.build("literature-review")

@@ -48,3 +48,8 @@ jobs:
         run: |
           npx playwright install chromium
           node browser.test.mjs
+      - name: Test browser bundles on a small offline export
+        run: |
+          python scripts/catalog.py --db "$RUNNER_TEMP/test.db" crawl --resume --skills-only --repos 0 --documents 0
+          python scripts/catalog.py --db "$RUNNER_TEMP/test.db" export "$RUNNER_TEMP/sample"
+          node app/bundle-browser.test.mjs "$RUNNER_TEMP/sample/Skill-Catalog.html"

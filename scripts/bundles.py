@@ -107,6 +107,7 @@ def kit():
         items=items,
         atlas=json.loads((HERE / "atlas.json").read_text(encoding="utf8")),
         runtime=script,
+        activation={target: activation(target) for target in TARGETS},
         license=(ROOT / "LICENSE").read_text(encoding="utf8"),
     )
 
@@ -164,11 +165,28 @@ def check(manifest, trusted):
     return hashes
 
 
+def activation(target):
+    if target not in TARGETS:
+        raise ValueError("Unknown project target")
+    commands = ["    python bundle.py inspect"] + [
+        f"    python bundle.py {action} --project /path/to/project --target {target}"
+        for action in ("on", "status", "off")
+    ]
+    return "\n\n".join(
+        [
+            "## Project activation",
+            "Extract the archive. Read bundle.json, the skill folders and bundle.py. Use Python 3.12+. Run python bundle.py to open the optional Tk project picker or use the commands below.",
+            "\n".join(commands),
+            "Targets are codex, claude and cursor. Restart or reload the assistant. Give it this file as the project plan. References are for review only. Activation copies files and does not install dependencies or run steps.",
+        ]
+    )
+
+
 def guide(m):
     wf = m["workflow"]
     lines = [
         "# " + m["id"],
-        wf.get("goal", "Custom project collection."),
+        wf.get("goal") or "Custom project collection.",
         "Proposed workflow. Review the files and prerequisites before use.",
         "## Steps",
     ]
@@ -178,14 +196,7 @@ def guide(m):
         "- " + i["name"] + " — " + (i["requires"] or "Inspect SKILL.md for requirements.")
         for i in m["skills"]
     )
-    lines.extend(
-        [
-            "## Project activation",
-            "Extract the archive. Read bundle.json, the skill folders and bundle.py. Use Python 3.12+. Run python bundle.py to open the optional Tk project picker or use the commands below.",
-            "    python bundle.py inspect\n    python bundle.py on --project /path/to/project --target codex\n    python bundle.py status --project /path/to/project --target codex\n    python bundle.py off --project /path/to/project --target codex",
-            "Targets are codex, claude and cursor. Restart or reload the assistant. Give it this file as the project plan. References are for review only. Activation copies files and does not install dependencies or run steps.",
-        ]
-    )
+    lines.append(activation(m.get("target", "codex")))
     return "\n\n".join(filter(None, lines)) + "\n"
 
 
@@ -206,6 +217,10 @@ def load(path):
     if path.is_dir():
         m = json.loads(plain(path / "bundle.json").read_text(encoding="utf8"))
         names = check(m, trusted)
+        workflow = plain(path / "WORKFLOW.md")
+        expected = guide(m).encode()
+        if not workflow.is_file() or workflow.stat().st_size != len(expected) or workflow.read_bytes() != expected:
+            raise ValueError("Missing or changed WORKFLOW.md")
         files = {k: read_tree(plain(path / "skills") / k) for k in names}
     elif path.suffix == ".json" and not TRUSTED:
         m = json.loads(path.read_text(encoding="utf8"))
@@ -223,6 +238,8 @@ def load(path):
                 raise ValueError("Oversized or duplicate ZIP entries")
             m = json.loads(z.read("bundle.json"))
             names = check(m, trusted)
+            if "WORKFLOW.md" not in z.namelist() or z.read("WORKFLOW.md") != guide(m).encode():
+                raise ValueError("Missing or changed WORKFLOW.md")
             files = {k: {} for k in names}
             for entry in infos:
                 key = safe_path(entry.filename)
@@ -482,6 +499,7 @@ def run(argv=None):
     import research
 
     query = getattr(args, "query", None) or ""
+    repo = research.repo_filter(query)
     terms = set(research.query_terms(query)) - {"multiagent"}
     references = []
     topics = set()
@@ -511,6 +529,8 @@ def run(argv=None):
             )
 
         def rank(rows):
+            if repo is not None:
+                return [r for r in rows if repo and r.get("repo", "").lower() == repo]
             return sorted((r for r in rows if not terms or score(r)), key=lambda r: -score(r))
 
         return dict(
