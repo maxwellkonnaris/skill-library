@@ -49,6 +49,37 @@ test("reviewed sources replace exact index paths, regardless of name or reposito
     assert.equal(result.rows[0].newerRevision, undefined);
   }
 });
+test("shortlist and index share one result per source, with other versions available", () => {
+  for (const name of [
+    "experimental-design",
+    "bgpt-paper-search",
+    "venue-templates",
+  ]) {
+    const pick = rows.find((s) => s.id === "pick:" + name);
+    const path = pick.path + "/SKILL.md";
+    const source = {
+      ...example(name, pick.repo.toLowerCase(), "uniquepinnedterm"),
+      path,
+      id: pick.repo + "/" + path,
+    };
+    const other = example(name, "other/repo");
+    const merged = reconcileSources([pick], [source, other]);
+    const all = [...merged.rows, ...merged.indexed];
+    for (const q of ["", name]) {
+      const hits = ranked(all, q, profile, []);
+      assert.equal(hits.length, 1);
+      assert.deepEqual(
+        [hits[0].s, ...hits[0].versions].map((s) => s.id).sort(),
+        [pick.id, other.id].sort(),
+      );
+    }
+    assert.equal(ranked(all, "uniquepinnedterm", profile, [])[0].s, source);
+    assert.equal(
+      ranked(merged.indexed, "repo:" + pick.repo, profile, [])[0].s,
+      source,
+    );
+  }
+});
 test("index groups follow rank and filters while reviewed cards stay separate", () => {
   const reviewed = rows.find((s) => s.name === "brainstorming");
   const a = example("brainstorming", "a/one");
