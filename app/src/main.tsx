@@ -424,7 +424,7 @@ function App({ initial }: { initial: Profile }) {
         ? "Candidate"
         : "Reviewed";
   }
-  function result(s: Skill, why: string[] = []) {
+  function result(s: Skill, why: string[] = [], versions: Skill[] = []) {
     const isSaved = p.favorites.includes(s.id);
     const status = inventory?.items.find((i) => i.name === s.name)?.status;
     return (
@@ -449,6 +449,11 @@ function App({ initial }: { initial: Profile }) {
           </button>
         </h3>
         <p className={s.indexed ? "excerpt" : undefined}>{s.desc}</p>
+        {s.newerRevision && (
+          <small className="matches">
+            Newer repository revision in the index
+          </small>
+        )}
         {!!why.length && (
           <small className="matches">
             Matches {why.slice(0, 4).join(" · ")}
@@ -462,6 +467,24 @@ function App({ initial }: { initial: Profile }) {
           <small>{s.candidate ? s.repo : s.name}</small>
           <ArrowRight size={17} className="end" />
         </div>
+        {versions.length > 0 && (
+          <details key={s.id + query} className="versions">
+            <summary>
+              {versions.length} other matching{" "}
+              {versions.length === 1 ? "version" : "versions"}
+            </summary>
+            {versions.map((version) => (
+              <button
+                className="link"
+                key={version.id}
+                onClick={() => open(version)}
+              >
+                <b>{version.repo}</b>
+                <small>{version.path}</small>
+              </button>
+            ))}
+          </details>
+        )}
       </article>
     );
   }
@@ -811,7 +834,7 @@ function App({ initial }: { initial: Profile }) {
               <div className="grid">
                 {filtered
                   .slice(current * pageSize, (current + 1) * pageSize)
-                  .map((x) => result(x.s, x.why))}
+                  .map((x) => result(x.s, x.why, x.versions))}
               </div>
               {pageCount > 1 && (
                 <nav
@@ -1441,6 +1464,20 @@ function App({ initial }: { initial: Profile }) {
                   <h2 id="dialog-title">{s.title}</h2>
                   <code>{s.name}</code>
                   <p>{s.desc}</p>
+                  {s.newerRevision && (
+                    <p className="notice warn">
+                      <a
+                        href={safeLink(s.newerRevision.link)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Newer repository revision in the index ·{" "}
+                        {s.newerRevision.pushed}
+                      </a>
+                      The skill itself may be unchanged. Downloads and installs
+                      use the reviewed copy.
+                    </p>
+                  )}
                   <div className="wrap">
                     {!s.candidate && (
                       <>

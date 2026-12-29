@@ -1,9 +1,95 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ranked } from "./src/search.ts";
+import { ranked, reconcileSources } from "./src/search.ts";
 const { rows } = JSON.parse(readFileSync("build/catalog.json", "utf8"));
 const profile = { topics: "", interests: [], favorites: [], ratings: {} };
+const example = (name, repo, desc = "") => ({
+  id: repo + "/" + name + "/SKILL.md",
+  name,
+  repo,
+  path: name + "/SKILL.md",
+  desc,
+  title: name,
+  tags: "",
+  cat: "",
+  indexed: true,
+  candidate: true,
+  commit: "new",
+  pushed: "2026-12-22",
+  link: "https://github.com/" + repo,
+});
+test("reviewed sources replace exact index paths, regardless of name or repository case", () => {
+  const source = example("guide", "Owner/project");
+  const reviewed = {
+    ...source,
+    id: "guide",
+    name: "renamed",
+    indexed: false,
+    candidate: false,
+    commit: "old",
+    pushed: "2026-12-01",
+    link: "checked",
+  };
+  const other = { ...source, path: "Guide/SKILL.md" };
+  const merged = reconcileSources(
+    [reviewed],
+    [{ ...source, repo: "owner/PROJECT" }, other],
+  );
+  assert.deepEqual(merged.indexed, [other]);
+  assert.equal(merged.rows[0].newerRevision.link, source.link);
+  assert.equal(merged.rows[0].link, "checked");
+  for (const patch of [
+    { commit: "old" },
+    { pushed: "2026-11-30" },
+    { pushed: "" },
+  ]) {
+    const result = reconcileSources([reviewed], [{ ...source, ...patch }]);
+    assert.equal(result.indexed.length, 0);
+    assert.equal(result.rows[0].newerRevision, undefined);
+  }
+});
+test("index groups follow rank and filters while reviewed cards stay separate", () => {
+  const reviewed = rows.find((s) => s.name === "brainstorming");
+  const a = example("brainstorming", "a/one");
+  const b = example("Brainstorming", "b/two");
+  const results = ranked([a, reviewed, b], "b/two", profile, []);
+  assert.deepEqual(
+    results.map((x) => x.s),
+    [b],
+  );
+  const all = ranked([a, reviewed, b], "", profile, []);
+  assert.equal(all.length, 2);
+  assert.deepEqual(all.find((x) => x.s === reviewed).versions, []);
+  assert.deepEqual(all.find((x) => x.s === a).versions, [b]);
+  assert.deepEqual(ranked([a, b], "repo:b/two", profile, [])[0].versions, []);
+});
+test("only strong reviewed matches can move into the first row", () => {
+  const competition = Array.from({ length: 40 }, (_, i) =>
+    example("systematic-review-" + i, "lab/analysis", "systematic review"),
+  );
+  const clear = {
+    ...rows[0],
+    name: "literature-review",
+    title: "Literature",
+    desc: "Systematic review",
+    tags: "systematic review",
+  };
+  const weak = {
+    ...clear,
+    name: "review",
+    title: "review",
+    desc: "systematic",
+    tags: "",
+  };
+  const search = (skill) =>
+    ranked([...competition, skill], "systematic review", profile, []).findIndex(
+      (x) => x.s === skill,
+    );
+  assert.equal(search(clear), 1);
+  assert(search(weak) > 2);
+  assert(search({ ...clear, desc: "unrelated ".repeat(500) }) > 2);
+});
 const fixture = JSON.parse(readFileSync("../tests/search_cases.json", "utf8"));
 const sample = fixture.rows.map(({ name, description, score }, i) => ({
   id: String(i),

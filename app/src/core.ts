@@ -1,5 +1,5 @@
 import { gunzipSync, unzipSync, zipSync, strFromU8 } from "fflate";
-import type { Skill, Profile } from "./search.ts";
+import { reconcileSources, type Skill, type Profile } from "./search.ts";
 export type Item = {
   name: string;
   status: string;
@@ -7,7 +7,7 @@ export type Item = {
   previous: boolean;
 };
 export type Inventory = { agent: string; folder: string; items: Item[] };
-export const data = JSON.parse(
+const embedded = JSON.parse(
   document.getElementById("catalog")!.textContent!,
 ) as {
   rows: Skill[];
@@ -27,10 +27,10 @@ type IndexRow = Pick<
   revision: string;
   requirements: string;
 };
-const indexBytes = Uint8Array.from(atob(data.index.gzip), (c) =>
+const indexBytes = Uint8Array.from(atob(embedded.index.gzip), (c) =>
   c.charCodeAt(0),
 );
-export const indexed: Skill[] = JSON.parse(
+const indexRows: Skill[] = JSON.parse(
   strFromU8(gunzipSync(indexBytes)),
 ).rows.map((r: IndexRow) => ({
   id: r.repo + "/" + r.path,
@@ -60,6 +60,9 @@ export const indexed: Skill[] = JSON.parse(
   prompt: "",
   flags: [],
 }));
+const sources = reconcileSources(embedded.rows, indexRows);
+export const data = { ...embedded, rows: sources.rows };
+export const indexed = sources.indexed;
 export const desktop =
   location.protocol === "http:" &&
   location.hostname === "127.0.0.1" &&

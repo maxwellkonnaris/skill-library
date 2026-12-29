@@ -18,6 +18,7 @@ export type Skill = {
   candidate?: boolean;
   indexed?: boolean;
   path?: string;
+  newerRevision?: { link: string; pushed: string };
   stars?: number;
   fit?: number;
   score?: number;
@@ -30,6 +31,33 @@ export type Skill = {
   copies_found?: number;
   count?: number;
 };
+export function reconcileSources(packages: Skill[], index: Skill[]) {
+  const source = (s: Skill) => s.repo.toLowerCase() + "/" + s.path;
+  const reviewed = new Map(
+    packages.filter((s) => !s.candidate && s.path).map((s) => [source(s), s]),
+  );
+  const updates = new Map<Skill, Skill>();
+  const indexed = index.filter((s) => {
+    const local = reviewed.get(source(s));
+    if (!local) return true;
+    // Push dates describe the repository. The skill files may be identical.
+    if (
+      local.commit &&
+      s.commit &&
+      local.commit !== s.commit &&
+      local.pushed &&
+      s.pushed &&
+      s.pushed > local.pushed
+    ) {
+      updates.set(local, {
+        ...local,
+        newerRevision: { link: s.link, pushed: s.pushed },
+      });
+    }
+    return false;
+  });
+  return { rows: packages.map((s) => updates.get(s) || s), indexed };
+}
 export type Trial = {
   task: string;
   plain: number;
@@ -135,7 +163,7 @@ export function ranked(
   for (const row of publishers)
     hits.push({ row, exact: false, match: 0, hit: [] });
   const favorites = new Set(p.favorites);
-  return hits
+  const sorted = hits
     .map(({ row, match, hit, exact }) => {
       const s: Skill = row.s;
       const interests = p.interests.filter((t) => topics[t]?.includes(s.cat));
@@ -161,6 +189,7 @@ export function ranked(
       ];
       return {
         s,
+        versions: [] as Skill[],
         publisher: publishers.has(row),
         match,
         relevance,
@@ -183,4 +212,43 @@ export function ranked(
         b.preference - a.preference ||
         Number(!!a.s.candidate) - Number(!!b.s.candidate),
     );
+  // Group after filtering and ranking so the strongest matching source stays visible.
+  const byName = new Map<string, (typeof sorted)[number]>();
+  const results = sorted.filter((hit) => {
+    if (!hit.s.indexed) return true;
+    const name = hit.s.name.toLowerCase();
+    const first = byName.get(name);
+    if (!first) {
+      byName.set(name, hit);
+      return true;
+    }
+    first.versions.push(hit.s);
+    return false;
+  });
+  // Reserve one first-row position only for a competitive, complete editorial match.
+  // Exact names, direct publishers and the best search result keep their positions.
+  const terms = words(q);
+  if (
+    terms.length >= 2 &&
+    !publishers.size &&
+    byName.size &&
+    results.length > 1
+  ) {
+    const threshold = Math.max(...results.map((hit) => hit.match)) * 0.65;
+    const reviewed = results.findIndex(({ s, match }) => {
+      if (
+        s.candidate ||
+        s.indexed ||
+        match < threshold ||
+        p.ratings[s.id] === -1
+      )
+        return false;
+      const cues = words([s.name, s.title, s.tags].join(" "));
+      return terms.every((word) => cues.includes(word));
+    });
+    if (reviewed > 1 && !results[1].exact) {
+      results.splice(1, 0, results.splice(reviewed, 1)[0]);
+    }
+  }
+  return results;
 }

@@ -75,6 +75,34 @@
         "scripts/stop-server.sh"
       ],
       "requirements": ""
+    },
+    {
+      "name": "brainstorming",
+      "repo": "aipoch/medical-research-skills",
+      "path": "scientific-skills/Other/brainstorming/SKILL.md",
+      "description": "Creative exploration and brainstorming; use it when you need to clarify goals/constraints, explore multiple options, and converge on a direction before implementation.",
+      "category": "Software development",
+      "license": "MIT",
+      "stars": 2168,
+      "pushed": "2026-11-20",
+      "score": 96.5,
+      "revision": "e12621d6a3bdc8ef2def65d467bcf0590cbf761a",
+      "scripts": [],
+      "requirements": ""
+    },
+    {
+      "name": "brainstorming",
+      "repo": "aicodedecode/awesome-muse-skills",
+      "path": "skills-imported/superpowers-brainstorming/SKILL.md",
+      "description": "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation).",
+      "category": "Planning and workflow",
+      "license": "MIT",
+      "stars": 619,
+      "pushed": "2026-12-20",
+      "score": 77.5,
+      "revision": "280bab2d2f9c0694950070638ecd2c8c81fea303",
+      "scripts": [],
+      "requirements": ""
     }
   ]
 }

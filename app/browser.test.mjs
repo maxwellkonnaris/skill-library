@@ -147,12 +147,42 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
     0,
   );
   await close();
+  await query("systematic review");
+  await page
+    .getByRole("button", { name: "Save literature-review", exact: true })
+    .waitFor();
+  assert(
+    (await page.locator("article h3").allTextContents())
+      .slice(0, 2)
+      .includes("Review the literature"),
+  );
+  await query("brainstorming");
+  const versions = page
+    .locator("article")
+    .filter({
+      has: page.locator("h3").getByText("brainstorming", { exact: true }),
+    });
+  await versions.locator("summary").click();
+  assert.equal(await versions.count(), 1);
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Save brainstorming", exact: true })
+      .count(),
+    1,
+  );
+  const alternative = versions.locator(".versions button").first();
+  const altRepo = await alternative.locator("b").innerText();
+  await alternative.click();
+  await dialog.getByText(unreviewed, { exact: true }).waitFor();
+  assert.equal((await dialog.locator("a").innerText()).trim(), altRepo);
+  await close();
   await click("Index");
   await query("repo:OBRA/SUPERPOWERS");
   await page
     .locator("article")
-    .getByRole("button", { name: "brainstorming", exact: true })
+    .getByRole("button", { name: "dispatching-parallel-agents", exact: true })
     .waitFor();
+  assert.equal(await versions.count(), 0);
   assert(
     (await page.locator("article .base small").allTextContents()).every(
       (r) => r === "obra/superpowers",
@@ -266,9 +296,10 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   assert.equal(res.status, 403);
   await page.goto(url);
   await click("Index");
-  await query("repo:obra/superpowers");
+  await query("brainstorming");
   await click("brainstorming");
   await dialog.getByText(unreviewed, { exact: true }).waitFor();
+  assert(!(await dialog.locator("a").innerText()).includes("obra/superpowers"));
   assert.equal(
     await dialog
       .getByRole("button", { name: /install|Save ZIP|Save \.skill/i })

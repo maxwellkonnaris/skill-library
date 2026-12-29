@@ -509,6 +509,22 @@ dialog {
   min-width: 0;
   max-width: 85%;
 }
+.versions {
+  position: relative;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.versions button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.versions small {
+  display: block;
+  margin-top: 3px;
+}
 .snapshot {
   margin: -10px 0 0;
 }
