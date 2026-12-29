@@ -7,7 +7,7 @@
     "summarizer": "summary", "summarize": "summary", "summaries": "summary",
     "reviewing": "review", "reviewer": "review", "designing": "design", "experimental": "experiment",
     "planning": "plan", "failing": "fail", "failure": "fail", "fixing": "fix",
-    "cleaning": "clean", "cleaner": "clean", "debugging": "debug"
+    "cleaning": "clean", "cleaner": "clean", "debugging": "debug", "brainstorming": "brainstorm"
   },
   "phrases": {
     "how many participants": "sample size",

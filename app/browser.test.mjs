@@ -37,7 +37,7 @@ from pathlib import Path
 sys.path.insert(0, "../scripts")
 from catalog import catalog_page
 rows = json.load(sys.stdin)
-skills = [dict(r, id=str(i), status="ranked", repo="sample", category="Other", license="MIT",
+skills = [dict(r, id=str(i), status="ranked", repo=r.get("repo","sample"), category="Other", license="MIT",
                stars=0, first_seen="", benchmark=[], source="") for i,r in enumerate(rows)]
 summary = dict(generated="2026-12-22",status={},paths=len(rows),ranked_distinct=len(rows),
                inspected=1,assessed=len(rows),repositories=1,queued=0,repository_errors=0,benchmarked=0)
@@ -46,7 +46,23 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
 `,
       indexPage,
     ],
-    { input: JSON.stringify(fixture.rows) },
+    {
+      input: JSON.stringify([
+        ...fixture.rows,
+        {
+          name: "mention",
+          description: Object.keys(fixture.publishers).join(" "),
+          repo: "other/clinical-trial",
+          score: 100,
+        },
+        ...Object.values(fixture.publishers).map((repo) => ({
+          repo,
+          name: "brainstorming",
+          description: "Generate ideas",
+          score: 1,
+        })),
+      ]),
+    },
   );
   await page.goto(pathToFileURL(indexPage).href);
   await page.waitForSelector("#rows article");
@@ -72,6 +88,19 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   );
   await query("zqxvflorb");
   assert.equal(await headings.count(), 0);
+  await page.uncheck("#copies");
+  for (const [text, repo] of Object.entries(fixture.publishers)) {
+    await query(text.toUpperCase());
+    assert(
+      (
+        await page.locator("#rows > article .meta").first().innerText()
+      ).startsWith(repo + " ·"),
+    );
+  }
+  await query("brainstorm");
+  assert.deepEqual(await headings.allTextContents(), ["brainstorming"]);
+  await query("clinical trial");
+  assert(!(await headings.allTextContents()).includes("mention"));
   console.log("Offline index search cases and expandable versions OK");
   await page.goto(pathToFileURL(resolve("build/Skill-Finder.html")).href);
   await page.waitForSelector("article");

@@ -68,3 +68,43 @@ test("feedback and scanned skills affect personal suggestions", () => {
 });
 test("unrelated query has no match", () =>
   assert.equal(ranked(rows, "zzzz", profile, []).length, 0));
+
+test("ratings and saved skills can reorder close matches in typed searches", () => {
+  const search = (changes) =>
+    ranked(rows, "review", { ...profile, ...changes }, []).map(({ s }) => s.id);
+  const initial = search({});
+  const candidate = "peer-review";
+  assert(initial.indexOf(candidate) > 0);
+  assert.equal(search({ favorites: [candidate] })[0], candidate);
+  assert.equal(search({ ratings: { [candidate]: 1 } })[0], candidate);
+  assert.notEqual(search({ ratings: { [initial[0]]: -1 } })[0], initial[0]);
+});
+
+test("feedback cannot create relevance or override a clear match", () => {
+  const p = {
+    ...profile,
+    favorites: ["statistical-analysis", "brainstorming"],
+    ratings: {
+      "statistical-power": -1,
+      "statistical-analysis": 1,
+      brainstorming: 1,
+    },
+  };
+  const names = ranked(rows, "sample size", p, []).map(({ s }) => s.name);
+  assert.equal(names[0], "statistical-power");
+  assert(names.includes("statistical-analysis"));
+  assert(!names.includes("brainstorming"));
+});
+
+test("statistics finds the whole study design category", () => {
+  const hits = ranked(rows, "statistics", profile, []).map(({ s }) => s.name);
+  const expected = rows.filter((s) => s.cat === "Statistics and study design");
+  assert(expected.length > 0);
+  for (const s of expected) assert(hits.includes(s.name), s.name);
+});
+
+test("brainstorm and brainstorming find the same skill", () => {
+  const names = (q) => ranked(rows, q, profile, []).map(({ s }) => s.name);
+  assert.equal(names("brainstorm")[0], "brainstorming");
+  assert.deepEqual(names("brainstorm"), names("brainstorming"));
+});

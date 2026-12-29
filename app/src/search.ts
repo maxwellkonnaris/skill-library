@@ -97,7 +97,7 @@ export function ranked(
       s,
       name: s.name,
       score: s.score,
-      description: [s.desc, s.title, s.tags].filter(Boolean).join(" "),
+      description: [s.desc, s.title, s.tags, s.cat].filter(Boolean).join(" "),
     }));
   return rank(documents, q)
     .map(({ row, match, hit, exact }) => {
@@ -107,8 +107,10 @@ export function ranked(
         s.tags + " " + s.name + " " + s.title + " " + s.desc + " " + s.cat,
       );
       const custom = customTopics.filter((w) => tags.includes(w));
-      const votes = p.ratings[s.id] || 0;
+      const votes = Math.sign(p.ratings[s.id] || 0);
       const favorite = p.favorites.includes(s.id);
+      // Scale only existing matches. Even a saved, up-rated skill gets at most 40%.
+      const relevance = match * (1 + 0.25 * votes + (favorite ? 0.15 : 0));
       const preference =
         interests.length * 3 +
         custom.length * 4 +
@@ -124,6 +126,7 @@ export function ranked(
       return {
         s,
         match,
+        relevance,
         exact,
         preference,
         known: installed.includes(s.name),
@@ -133,7 +136,7 @@ export function ranked(
     .sort(
       (a, b) =>
         Number(b.exact) - Number(a.exact) ||
-        b.match - a.match ||
+        b.relevance - a.relevance ||
         (b.s.score ?? 0) - (a.s.score ?? 0) ||
         b.preference - a.preference ||
         Number(!!a.s.candidate) - Number(!!b.s.candidate),

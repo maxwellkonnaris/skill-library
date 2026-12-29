@@ -76,6 +76,23 @@ class CatalogTests(unittest.TestCase):
         self.scan(TEXT.replace("guide", "code-review"), repo="two/other")
         self.assertEqual(c.search(c.snapshot(self.db), "code review")["skills"][0]["name"], "code-review")
 
+    def test_publisher_precedes_mentions_and_can_find_nonrepresentative_copies(self):
+        publishers = json.loads((ROOT / "tests/search_cases.json").read_text())["publishers"]
+        self.scan(TEXT.replace("guide", "brainstorming"), repo="other/clinical-trial")
+        for query, repo in publishers.items():
+            self.scan(TEXT.replace("guide", "brainstorming"), repo=repo, fork=True)
+        self.scan(TEXT.replace("frontend", " ".join(publishers)), repo="other/mentions")
+        data = c.snapshot(self.db)
+        for query, repo in publishers.items():
+            with self.subTest(query=query):
+                result = c.search(data, query.upper())["skills"]
+                self.assertEqual(result[0]["repo"], repo)
+                self.assertEqual(result[0]["name"], "brainstorming")
+                self.assertNotEqual(result[0]["representative"], result[0]["id"])
+        self.assertEqual(c.search(data, "clinical trial")["total"], 0)
+        self.assertEqual(c.search(data, "brainstorm"), c.search(data, "brainstorming"))
+        self.assertEqual(c.search(data, "brainstorm")["total"], 1)
+
     def test_shared_search_cases(self):
         fixture = json.loads((ROOT / "tests/search_cases.json").read_text(encoding="utf8"))
         data = {"skills": [dict(r, id=str(i), status="ranked") for i, r in enumerate(fixture["rows"])]}

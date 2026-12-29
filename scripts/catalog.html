@@ -19,7 +19,7 @@
 <p>Ranked results exclude unread, flagged, archived and incomplete entries, and entries with unclear repository licensing. Switch to all records to inspect exclusions. Matching file bundles share a representative. This does not identify the original author. Category labels are keyword estimates.</p>
 <p id="coverage"></p></details>
 <div class="filters">
-<input id="q" aria-label="Search skills" type="search" placeholder="Search by skill name or describe a task">
+<input id="q" aria-label="Search skills" type="search" placeholder="Search by task, publisher or owner/repo">
 <select id="cat" aria-label="Category"><option value="">All categories</option></select>
 <select id="status" aria-label="Review status"><option value="ranked">Ranked</option><option value="all">All records</option></select>
 <select id="sort" aria-label="Sort by"><option value="relevance">Best match</option><option value="score">Review score</option><option value="pushed">Latest repo push</option><option value="first_seen">First seen</option><option value="name">Name A–Z</option><option value="stars">Repo stars</option></select>
@@ -91,9 +91,14 @@ async function start(){
  }
  function update(){
   const sort=$("sort").value, cat=$("cat").value,status=$("status").value,copies=$("copies").checked;
-  const rows=skills.filter(r=>(status==="all"||status===r.status)&&(!cat||cat===r.category)&&
-   (copies||!r.representative||r.representative===r.id));
-  hits=rank(rows,$("q").value);
+  const query=$("q").value, publisher=query.trim().toLowerCase(), direct=new Map(), rows=[];
+  for(const row of skills){
+   if((status!=="all"&&status!==row.status)||(cat&&cat!==row.category))continue;
+   const key=copies?row.id:row.representative||row.id, repo=row.repo.toLowerCase();
+   if(publisher&&(publisher===repo||publisher===repo.split("/")[0])&&!direct.has(key))direct.set(key,{row});
+   if(key===row.id)rows.push(row);
+  }
+  hits=[...direct.values(),...rank(rows,query).filter(({row})=>!direct.has(row.id))];
   if(sort!=="relevance")hits.sort(({row:a},{row:b})=>sort==="name"?a.name.localeCompare(b.name):
    sort==="score"?(b.score??-1)-(a.score??-1):sort==="stars"?b.stars-a.stars:b[sort].localeCompare(a[sort]));
   if(!copies){

@@ -545,14 +545,19 @@ def snapshot(db):
 
 
 def search(data, query="", status="ranked", category="", copies=False, limit=20, offset=0):
-    eligible = [
-        r
-        for r in data["skills"]
-        if (status == "all" or r["status"] == status)
-        and (not category or r["category"] == category)
-        and (copies or r.get("representative", r["id"]) == r["id"])
-    ]
-    hits = ranking.rank(eligible, query)
+    publisher = query.strip().lower()
+    direct, eligible = {}, []
+    for r in data["skills"]:
+        if (status != "all" and r["status"] != status) or (category and r["category"] != category):
+            continue
+        key = r["id"] if copies else r.get("representative", r["id"])
+        repo = r.get("repo", "").lower()
+        # Check the publisher before collapsing copies across unrelated repositories.
+        if publisher and publisher in (repo, repo.partition("/")[0]):
+            direct.setdefault(key, r)
+        if key == r["id"]:
+            eligible.append(r)
+    hits = list(direct.values()) + [r for r in ranking.rank(eligible, query) if r["id"] not in direct]
     if not copies:
         groups = {}
         for row in hits:

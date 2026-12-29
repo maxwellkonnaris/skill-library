@@ -1,5 +1,11 @@
 {
   "source": "catalog-20261222-1, ranked representatives with shortened descriptions",
+  "publishers": {
+    "anthropics": "anthropics/skills",
+    "mattpocock": "mattpocock/skills",
+    "K-Dense-AI": "K-Dense-AI/scientific-agent-skills",
+    "obra/superpowers": "obra/superpowers"
+  },
   "cases": [
     {"query": "how many participants do I need", "expected": "sample-size|statistical-power|power-sample"},
     {"query": "power analysis for a clinical trial", "expected": "statistical-power|sample-size|power-analysis-(guide|calculator)"},
