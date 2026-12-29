@@ -129,22 +129,58 @@ class TrendingTests(unittest.TestCase):
         self.assertEqual(t.collect(self.db, source, STAMP)["coverage"]["monthly_dates"], ["2024-03-02"])
 
     def test_resume_prioritizes_monthly_candidates_within_budget(self):
-        cfg = {"catalog": {"repositories_per_run": 1, "workers": 1, "documents_per_run": 0}}
+        cfg = {"catalog": {"repositories_per_run": 10, "workers": 1, "documents_per_run": 0}}
         args = SimpleNamespace(repo=None, repos=None, documents=None, resume=True)
         self.db.execute("INSERT INTO repos(slug,origins) VALUES('previous/entry','[]')")
         with (
             patch.object(catalog, "get", side_effect=source),
             patch.object(catalog, "now", return_value=STAMP),
             patch.object(
-                catalog, "inventory", return_value=({"repo": "Lab/Research"}, "a" * 40, [])
+                catalog, "inventory", side_effect=lambda slug: ({"repo": slug}, "a" * 40, [])
             ) as inspect,
         ):
             catalog.crawl(self.db, args, cfg)
-        inspect.assert_called_once_with("lab/research")
+        self.assertEqual([call.args[0] for call in inspect.call_args_list], ["previous/entry", "lab/research"])
         status = t.snapshot(self.db, STAMP)["2024-03"]["inspection"]
         self.assertEqual(status["lab/research"], "inspected")
         self.assertEqual(status["lab/today"], "queued")
         self.assertEqual(self.db.execute("SELECT count(*) FROM repos").fetchone()[0], 4)
+
+    def test_trending_cap_preserves_skill_order_including_rechecks_and_mixed_origins(self):
+        for resume in (True, False):
+            for budget in (1, 9, 10, 19, 20):
+                with self.subTest(resume=resume, budget=budget):
+                    db = catalog.database(":memory:")
+                    self.addCleanup(db.close)
+                    args = SimpleNamespace(repo=None, resume=resume, repos=budget, documents=0)
+                    db.executemany(
+                        "INSERT INTO repos(slug,origins) VALUES(?,?)",
+                        [(f"skill/repo{i}", '["watchlist"]') for i in range(30)],
+                    )
+                    db.execute("UPDATE repos SET attempted=? WHERE slug='skill/repo0'", (STAMP,))
+                    baseline = catalog.skill_queue(db, args, {}, budget)
+                    t.store(
+                        db, STAMP[:10], "monthly", "source",
+                        [{"repo": r} for r in ["skill/repo1", "new/a", "new/b", "new/c"]], STAMP,
+                    )
+                    with (
+                        patch.object(catalog, "seed", return_value=({}, None)),
+                        patch.object(
+                            catalog, "inventory", side_effect=lambda slug: ({"repo": slug}, "a" * 40, [])
+                        ) as inspect,
+                    ):
+                        catalog.crawl(db, args, {"catalog": {"workers": 1}})
+                    count = budget // 10
+                    queue = [call.args[0] for call in inspect.call_args_list]
+                    self.assertEqual(queue, baseline[:budget - count] + ["new/a", "new/b"][:count])
+
+    def test_trending_inventory_limit_does_not_abort_skill_crawl(self):
+        t.collect(self.db, source, STAMP)
+        args = SimpleNamespace(repo=None, resume=True, repos=10, documents=0)
+        with patch.object(catalog, "inventory", side_effect=RuntimeError("rate limit")):
+            catalog.crawl(self.db, args, {"catalog": {"workers": 1}})
+        summary = catalog.snapshot(self.db)["summary"]
+        self.assertIn("rate limit", str(summary["optional_errors"]["trending_repositories"]))
 
     def test_failed_inspections_remain_visible_and_do_not_block_workflow_scans(self):
         t.collect(self.db, source, STAMP)

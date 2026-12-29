@@ -322,7 +322,13 @@ def query_terms(q):
     return [QUERY["aliases"].get(t, t) for t in words if t not in QUERY["stop"]] or words
 
 
+def repo_filter(query):
+    query = query.strip().lower()
+    return query[5:].strip() if query.startswith("repo:") else None
+
+
 def search(rows, q="", filters=None):
+    repo = repo_filter(q)
     terms = query_terms(q)
 
     def match(r):
@@ -337,8 +343,8 @@ def search(rows, q="", filters=None):
                 options = r["tags"].get(k, {})
             if value not in options:
                 return False
-        if q.startswith("repo:"):
-            return r["repo"].lower() == q[5:].strip().lower()
+        if repo is not None:
+            return r["repo"].lower() == repo
         haystack = r.get("searchText") or fields(r)
         return all(
             ("multi-agent" in r.get("keywords", []))
@@ -348,7 +354,7 @@ def search(rows, q="", filters=None):
         )
 
     hits = [r for r in rows if match(r)]
-    if not terms or q.startswith("repo:"):
+    if not terms or repo is not None:
         return hits
 
     def rank(r):

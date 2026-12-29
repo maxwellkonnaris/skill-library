@@ -266,62 +266,110 @@ def attempt(fn, *args):
         return None, f"{type(exc).__name__}: {str(exc)[:140]}"
 
 
-def crawl(db, args, cfg):
-    start, errors = now(), []
-    settings = cfg["catalog"]
-    trending_order = {}
-    if (
-        not args.repo
-        and args.repos is None
-        and args.documents is None
-        and not getattr(args, "skills_only", False)
-    ):
-        trending.collect(db, get, start)
-        trending_order = trending.priority(db)
-        if not args.resume:
-            report = publications.collect(db, publications.DEFAULT_TOPIC, start)
-            print(json.dumps(report), file=sys.stderr)
-    sources, page = seed(db, cfg, args.repo, errors) if not args.resume else ({}, None)
-    queue = [
-        r["slug"]
-        for r in sorted(
-            db.execute("SELECT * FROM repos WHERE error IS NULL OR error NOT LIKE 'moved to %'"),
-            key=lambda r: (
-                trending_order.get(r["slug"].lower(), len(trending_order))
-                if not r["attempted"]
-                else len(trending_order),
-                r["attempted"] or "",
-                "watchlist" not in json.loads(r["origins"]),
-                digest(r["slug"]),
-            ),
-        )
-        if not args.repo or r["slug"] in sources
-    ]
-    budget = args.repos if args.repos is not None else settings["repositories_per_run"]
+def optional_scan(issues, stage, scan, *args):
+    """Keep optional source failures separate from the skill crawl."""
+    try:
+        report = scan(*args)
+    except Exception as exc:
+        issues[stage] = f"{type(exc).__name__}: {str(exc)[:300]}"
+        return None
+    if isinstance(report, dict) and report.get("errors"):
+        issues[stage] = report["errors"]
+    return report
+
+
+def extra_scans(args):
+    return (
+        not args.repo and args.repos is None and args.documents is None and not getattr(args, "skills_only", False)
+    )
+
+
+def skill_queue(db, args, sources, budget):
+    known = {r[0].lower() for r in db.execute("SELECT DISTINCT slug FROM skills WHERE active")}
+    ordinary = []
+    for row in db.execute("SELECT * FROM repos WHERE error IS NULL OR error NOT LIKE 'moved to %'"):
+        slug = row["slug"]
+        origins = json.loads(row["origins"])
+        if args.repo:
+            if slug not in sources:
+                continue
+        elif origins and slug.lower() not in known and all(o.startswith("github-trending-") for o in origins):
+            continue
+        ordinary.append(row)
+
+    # Keep the original recheck order even when many repositories share a timestamp.
+    refresh = []
     if not args.repo and not args.resume and budget >= 10:
-        refresh = [
-            r[0]
-            for r in db.execute(
-                "SELECT slug FROM repos WHERE attempted IS NOT NULL AND (error IS NULL OR error NOT LIKE 'moved to %') ORDER BY attempted LIMIT ?",
-                (budget // 5,),
-            )
-        ]
-        queue = list(dict.fromkeys(refresh + queue))
-    queue = queue[:budget]
-    print("Seeded", len(sources), "repositories. Inspecting", len(queue), "Source errors", errors, flush=True)
+        tried = sorted((r for r in ordinary if r["attempted"]), key=lambda r: r["attempted"])
+        refresh = [r["slug"] for r in tried[:budget // 5]]
+    ordinary.sort(
+        key=lambda r: (r["attempted"] or "", "watchlist" not in json.loads(r["origins"]), digest(r["slug"]))
+    )
+    return list(dict.fromkeys(refresh + [r["slug"] for r in ordinary]))
+
+
+def trending_queue(db, skills, cap):
+    regular = {s.lower() for s in skills}
+    order = trending.priority(db)
+    rows = db.execute(
+        """SELECT slug,attempted FROM repos WHERE origins LIKE '%github-trending-%'
+        AND (error IS NULL OR error NOT LIKE 'moved to %')"""
+    )
+    pending = [(slug, stamp) for slug, stamp in rows if slug.lower() not in regular]
+    pending.sort(key=lambda r: (r[1] or "", order.get(r[0].lower(), len(order)), digest(r[0])))
+    return [slug for slug, _ in pending[:cap]]
+
+
+def crawl(db, args, cfg):
+    start, errors, issues = now(), [], {}
+    settings = cfg["catalog"]
+    sources, page = seed(db, cfg, args.repo, errors) if not args.resume else ({}, None)
+    budget = args.repos if args.repos is not None else settings["repositories_per_run"]
+    cap = 0 if args.repo or getattr(args, "skills_only", False) else budget // 10
+    skills = skill_queue(db, args, sources, budget)
+    queue = skills[:budget - cap]
+    print("Seeded", len(sources), "repositories. Inspection budget", budget, "Source errors", errors, flush=True)
     counts = Counter()
-    with ThreadPoolExecutor(max_workers=settings["workers"]) as pool:
-        for slug, (result, error) in zip(queue, pool.map(lambda s: attempt(inventory, s), queue)):
+    skill_repos_inspected = 0
+
+    def inspect(batch, optional=False):
+        nonlocal skill_repos_inspected
+
+        def read(slug):
+            try:
+                return attempt(inventory, slug)
+            except Exception as exc:
+                if not optional:
+                    raise
+                return None, f"{type(exc).__name__}: {str(exc)[:140]}"
+
+        for slug, (result, error) in zip(batch, pool.map(read, batch)):
             with db:
                 if error:
+                    if optional:
+                        issues.setdefault("trending_repositories", []).append([slug, error])
                     db.execute("UPDATE repos SET error=?,attempted=? WHERE slug=?", (error, start, slug))
                     counts["repo_errors"] += 1
                 else:
                     record(db, slug, *result, start)
                     counts["inspected"] += 1
+                    if not optional:
+                        skill_repos_inspected += 1
                     counts["paths"] += len(result[2])
             if (counts["inspected"] + counts["repo_errors"]) % 25 == 0:
                 print(dict(counts), flush=True)
+
+    with ThreadPoolExecutor(max_workers=settings["workers"]) as pool:
+        # Protect the main queue before optional requests can consume GitHub quota.
+        inspect(queue)
+        if extra_scans(args):
+            optional_scan(issues, "trending", trending.collect, db, get, start)
+        if cap:
+            extra = optional_scan(issues, "trending_order", trending_queue, db, skills, cap) or []
+            remaining = skills[len(queue) : budget - len(extra)]
+            inspect(remaining)
+            queue.extend(remaining)
+            inspect(extra, optional=True)
         limit = args.documents if args.documents is not None else settings["documents_per_run"]
         if limit:
             scope = None
@@ -335,17 +383,22 @@ def crawl(db, args, cfg):
                         )
                     ]
                 )
-            evaluate_pending(db, cfg, pool, limit, counts, scope)
-    summary = dict(counts, sources_failed=errors, discovered=len(sources), search_page=page)
+            evaluate_pending(db, cfg, pool, limit, counts, scope, issues)
+    if extra_scans(args) and not args.resume:
+        optional_scan(issues, "papers", publications.collect, db, publications.DEFAULT_TOPIC, start)
+    summary = dict(
+        counts, sources_failed=errors, discovered=len(sources), search_page=page, optional_errors=issues
+    )
     with db:
         db.execute("INSERT INTO runs VALUES(?,?,?)", (start, now(), json.dumps(summary)))
     print(json.dumps(summary), flush=True)
     if (
-        (queue and not counts["inspected"])
+        (queue and not skill_repos_inspected)
         or (errors and not sources)
         or (counts["document_errors"] and not counts["assessed"])
     ):
         raise RuntimeError("All attempted reads failed in a crawl stage. State preserved for retry.")
+    return start, summary
 
 
 def checks(text, files, cfg):
@@ -396,10 +449,13 @@ def checks(text, files, cfg):
     _, category, terms = relevance(name, desc, {**cfg["topics"], **cfg["catalog"]["categories"]})
     requirements = meta.get("compatibility", "")[:400]
     portable = 100 - 40 * outside - 30 * bool(scripts) - 30 * bool(requirements or meta.get("allowed-tools"))
+    issues = {}
+    workflow = optional_scan(issues, "detection", workflows.detect, text) if not blocked and not problems else None
     return dict(
         version=VERSION,
-        workflow_version=workflows.VERSION,
-        workflow=workflows.detect(text) if not blocked and not problems else None,
+        workflow_version=0 if issues else workflows.VERSION,
+        workflow=workflow,
+        **issues,
         name=name,
         description=desc,
         category=category or "Other",
@@ -431,7 +487,7 @@ def read_doc(row, cfg):
     return checks(text, dict(json.loads(row["manifest"])), cfg)
 
 
-def evaluate_pending(db, cfg, pool, limit, counts, scope=None):
+def evaluate_pending(db, cfg, pool, limit, counts, scope=None, issues=None):
     # Round robin across repositories. Give never-attempted documents priority over retries.
     rows = db.execute(
         """SELECT * FROM (
@@ -445,6 +501,8 @@ def evaluate_pending(db, cfg, pool, limit, counts, scope=None):
     for batch in itertools.batched(rows, 48):
         with db:
             for row, (result, error) in zip(batch, pool.map(lambda r: attempt(read_doc, r, cfg), batch)):
+                if result and (issue := result.pop("detection", None)) and issues is not None:
+                    issues.setdefault("workflow_detection", []).append([row["id"], issue])
                 data = json.dumps(result) if result else None
                 db.execute("UPDATE skills SET evaluation=?,error=? WHERE id=?", (data, error, row["id"]))
                 if result:
@@ -558,6 +616,8 @@ def snapshot(db):
            count(CASE WHEN error LIKE 'moved to %' THEN 1 END) AS redirected,
            count(CASE WHEN attempted IS NULL THEN 1 END) AS queued FROM repos""").fetchone()
     )
+    latest = db.execute("SELECT summary FROM runs ORDER BY started DESC LIMIT 1").fetchone()
+    summary["optional_errors"] = json.loads(latest[0]).get("optional_errors", {}) if latest else {}
     summary["last_search_issues"] = next(
         (
             json.loads(r[0])["sources_failed"]
@@ -589,6 +649,7 @@ def snapshot(db):
 
 
 def search(data, query="", status="ranked", category="", copies=False, limit=20, offset=0):
+    repo_only = research.repo_filter(query)
     publisher = query.strip().lower()
     direct, eligible = {}, []
     for r in data["skills"]:
@@ -597,6 +658,10 @@ def search(data, query="", status="ranked", category="", copies=False, limit=20,
         key = r["id"] if copies else r.get("representative", r["id"])
         repo = r.get("repo", "").lower()
         # Check the publisher before collapsing copies across unrelated repositories.
+        if repo_only is not None:
+            if repo_only and repo == repo_only:
+                direct.setdefault(key, r)
+            continue
         if publisher and publisher in (repo, repo.partition("/")[0]):
             direct.setdefault(key, r)
         if key == r["id"]:
@@ -904,6 +969,35 @@ def main():
         db.close()
 
 
+def scan_repositories(db, resume):
+    watchlist = [
+        "stanford-oval/storm",
+        "langchain-ai/langgraph",
+        "openai/openai-agents-python",
+        "joshzyj/open-scholar-skill",
+    ]
+    scanned = {r[0].lower() for r in db.execute("SELECT DISTINCT repo FROM workflow_files")}
+    inspected = {
+        r[0].lower()
+        for r in db.execute("SELECT slug FROM repos WHERE checked IS NOT NULL AND error IS NULL")
+    }
+    candidates = [
+        r for r in trending.priority(db) if r in inspected and r not in scanned and r not in watchlist
+    ]
+    watchlist.extend(candidates[:2])
+    return workflows.scan(
+        db,
+        argparse.Namespace(
+            indexed=False,
+            repo=watchlist,
+            repos=len(watchlist) + 4,
+            documents=160,
+            query=None if resume else "multi-agent scientific research",
+        ),
+        sys.modules[__name__],
+    )
+
+
 def run_command(db, args, parser):
     if args.command == "discover-papers":
         if not 0 <= args.scan_repos <= 10:
@@ -981,39 +1075,20 @@ def run_command(db, args, parser):
     elif args.command == "crawl":
         if min(args.repos or 0, args.documents or 0) < 0:
             parser.error("Negative limits are invalid")
-        crawl(db, args, yaml.safe_load((ROOT / "discovery.yaml").read_text()))
-        if not args.skills_only and not args.repo and args.repos is None and args.documents is None:
-            workflows.scan(
-                db,
-                argparse.Namespace(indexed=True, repo=None, query=None, documents=4000, repos=8),
-                sys.modules[__name__],
-            )
-            watchlist = [
-                "stanford-oval/storm",
-                "langchain-ai/langgraph",
-                "openai/openai-agents-python",
-                "joshzyj/open-scholar-skill",
-            ]
-            scanned = {r[0].lower() for r in db.execute("SELECT DISTINCT repo FROM workflow_files")}
-            inspected = {
-                r[0].lower()
-                for r in db.execute("SELECT slug FROM repos WHERE checked IS NOT NULL AND error IS NULL")
-            }
-            candidates = [
-                r for r in trending.priority(db) if r in inspected and r not in scanned and r not in watchlist
-            ]
-            watchlist.extend(candidates[:2])
-            workflows.scan(
-                db,
-                argparse.Namespace(
-                    indexed=False,
-                    repo=watchlist,
-                    repos=len(watchlist) + 4,
-                    documents=160,
-                    query=None if args.resume else "multi-agent scientific research",
-                ),
-                sys.modules[__name__],
-            )
+        run = crawl(db, args, yaml.safe_load((ROOT / "discovery.yaml").read_text()))
+        if extra_scans(args):
+            issues = {}
+            indexed = argparse.Namespace(indexed=True, repo=None, query=None, documents=4000, repos=8)
+            optional_scan(issues, "workflows_indexed", workflows.scan, db, indexed, sys.modules[__name__])
+            optional_scan(issues, "workflows", scan_repositories, db, args.resume)
+            if issues:
+                start, summary = run
+                summary["optional_errors"].update(issues)
+                with db:
+                    db.execute(
+                        "UPDATE runs SET finished=?,summary=? WHERE started=?", (now(), json.dumps(summary), start)
+                    )
+                print(json.dumps(summary), flush=True)
     elif args.command == "scan-workflows":
         try:
             workflows.scan(db, args, sys.modules[__name__])

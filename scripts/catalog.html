@@ -11,7 +11,7 @@
 <main>
 <header><span class="brand"><svg aria-hidden="true" width="33" height="33" viewBox="0 0 36 36" fill="none" stroke="white" stroke-width="1.8"><circle cx="18" cy="18" r="11"/><path d="M23 12l-3 8-8 4 4-9z"/></svg>Skill Finder</span><span id="date">Local snapshot</span></header>
 <!-- EXPLORER -->
-<div id="library" hidden>
+<div id="library">
 <h1>Public skill index</h1>
 <p>Find reusable instructions, compare their sources and see what needs a closer look.</p>
 <div id="stats" aria-live="polite">Opening the catalog…</div>
@@ -98,8 +98,8 @@ async function start(){
  }
  function update(){
   const sort=$("sort").value, cat=$("cat").value,status=$("status").value,copies=$("copies").checked;
-  const query=$("q").value, repoOnly=query.startsWith("repo:"), direct=new Map(), rows=[];
-  const publisher=(repoOnly?query.slice(5):query).trim().toLowerCase();
+  const query=$("q").value, normalized=query.trim().toLowerCase(), direct=new Map(), rows=[];
+  const repoOnly=normalized.startsWith("repo:"), publisher=repoOnly?normalized.slice(5).trim():normalized;
   for(const row of skills){
    if((status!=="all"&&status!==row.status)||(cat&&cat!==row.category))continue;
    const key=copies?row.id:row.representative||row.id, repo=row.repo.toLowerCase();
@@ -124,5 +124,5 @@ async function start(){
  for(const id of ["prev","next"])$(id).onclick=()=>{page+=id==="prev"?-1:1;render();$("q").scrollIntoView();};
  update();
 }
-start().catch(()=>{$("wc").textContent="Unable to read this snapshot. Use a current browser with gzip stream support or open the JSON export.";});
+start().catch(()=>{$("stats").textContent="Unable to read this snapshot. Use a current browser with gzip stream support or open the JSON export.";});
 </script></html>

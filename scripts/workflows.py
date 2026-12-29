@@ -646,5 +646,5 @@ def scan(db, args, catalog, *, quiet=False):
     if not quiet:
         print(json.dumps(report, indent=2))
     if errors and not completed and (jobs or not batches):
-        raise RuntimeError("No workflow sources could be refreshed")
+        raise RuntimeError(f"No workflow sources could be refreshed: {errors[0][1]}")
     return report

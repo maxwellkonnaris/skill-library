@@ -495,11 +495,11 @@
   }
 </style>
 <nav id="nav" aria-label="Catalog views">
-  <button data-tab="explore" aria-pressed="true">Workflows</button>
+  <button data-tab="library" aria-pressed="true">Skill index</button>
+  <button data-tab="explore">Workflows</button>
   <button data-tab="studio">Atlas &amp; bundles</button>
   <button data-tab="papers">Papers &amp; evidence</button>
   <button data-tab="feed">My research</button>
-  <button data-tab="library">Skill index</button>
   <button data-tab="trends">Trending</button>
   <button data-tab="team">Suggested teams</button>
   <button data-tab="compare" id="compareTab">Compare (0)</button>
@@ -564,7 +564,7 @@
   <div id="trendCount" class="line" aria-live="polite"></div>
   <div id="trendRows" class="paper"></div>
 </div>
-<div id="explore">
+<div id="explore" hidden>
   <h1>Explore agent workflows</h1>
   <div class="between">
     <p>See who does what, follow the handoffs and check the original instructions.</p>
@@ -910,7 +910,9 @@
       const terms = queryTerms($("wq").value);
       const also = $("also");
       also.replaceChildren();
-      also.hidden = !terms.length || $("wq").value.startsWith("repo:");
+      const query = $("wq").value.trim().toLowerCase();
+      const repo = query.startsWith("repo:") ? query.slice(5).trim() : null;
+      also.hidden = !terms.length || repo !== null;
       if (!also.hidden) {
         const topics = new Set(
           terms.flatMap((t) => (Object.hasOwn(stats.workflows.topics, t) ? stats.workflows.topics[t] : [])),
@@ -930,13 +932,12 @@
             $("q").dispatchEvent(new Event("input"));
           });
       }
-      const repo = $("wq").value.startsWith("repo:") ? $("wq").value.slice(5).trim().toLowerCase() : "";
       hits = records.filter(
         (r) =>
-          (repo ? r.repo.toLowerCase() === repo : matchesQuery(r, terms)) &&
+          (repo !== null ? r.repo.toLowerCase() === repo : matchesQuery(r, terms)) &&
           groups.every((k) => !filters[k].value || labels(r, k).includes(filters[k].value)),
       );
-      if (!repo) hits = ranked(hits, terms);
+      if (repo === null) hits = ranked(hits, terms);
       start = 0;
       active = hits[0];
       render();
@@ -1265,7 +1266,7 @@
       const actions = el(box, "div", null, "chips");
       button(actions, "Save to bundle", () => studio.add(r));
       button(actions, "Download profile", () => studio.json("workflow.json", r));
-      if ($("wq").value && !$("wq").value.startsWith("repo:")) {
+      if ($("wq").value && !$("wq").value.trim().toLowerCase().startsWith("repo:")) {
         const terms = queryTerms($("wq").value);
         const why = terms.map((t) =>
           t === "multiagent" ? r.signal : r.searchText.includes(t) ? t + " in profile" : t + " in source",

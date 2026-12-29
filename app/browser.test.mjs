@@ -67,8 +67,9 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
     },
   );
   await page.goto(pathToFileURL(indexPage).href);
-  await page.click('[data-tab="library"]');
   await page.waitForSelector("#rows article");
+  assert.equal(await page.locator("#nav button").first().innerText(), "Skill index");
+  assert.equal(await page.locator('#nav [aria-pressed="true"]').innerText(), "Skill index");
   const headings = page.locator("#rows > article > div > h2");
   for (const { query: text, expected } of fixture.cases) {
     await query(text);
@@ -99,7 +100,12 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
         await page.locator("#rows > article .meta").first().innerText()
       ).startsWith(repo + " ·"),
     );
+    await query(" REPO: " + repo.toUpperCase() + " ");
+    assert.deepEqual(await headings.allTextContents(), ["brainstorming"]);
+    assert((await page.locator("#rows .meta").innerText()).startsWith(repo + " ·"));
   }
+  await query("repo:other");
+  assert.equal(await headings.count(), 0);
   await query("brainstorm");
   assert.deepEqual(await headings.allTextContents(), ["brainstorming"]);
   await query("clinical trial");

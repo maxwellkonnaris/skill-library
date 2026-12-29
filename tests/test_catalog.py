@@ -89,6 +89,12 @@ class CatalogTests(unittest.TestCase):
                 self.assertEqual(result[0]["repo"], repo)
                 self.assertEqual(result[0]["name"], "brainstorming")
                 self.assertNotEqual(result[0]["representative"], result[0]["id"])
+                exact = c.search(data, f" REPO: {repo.upper()} ")["skills"]
+                self.assertEqual([r["repo"] for r in exact], [repo])
+                self.assertNotIn("versions", exact[0])
+        self.assertEqual(c.search(data, "repo:other")["total"], 0)
+        self.assertEqual(c.search(data, "repo:other/missing")["total"], 0)
+        self.assertEqual(c.search(data, "repo:other/mentions", category="unrelated")["total"], 0)
         self.assertEqual(c.search(data, "clinical trial")["total"], 0)
         self.assertEqual(c.search(data, "brainstorm"), c.search(data, "brainstorming"))
         self.assertEqual(c.search(data, "brainstorm")["total"], 1)
@@ -155,6 +161,52 @@ class CatalogTests(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 c.inventory("one/demo")
+
+    def test_optional_rate_limits_preserve_assessed_skills_and_export(self):
+        docs = [("a/SKILL.md", blob(TEXT), [("SKILL.md", blob(TEXT))])]
+        for stage in ("trending", "papers", "workflows_indexed", "workflows", "workflow_detection"):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as temp:
+                db_path = Path(temp) / "crawl.db"
+                out = Path(temp) / "export"
+                db = c.database(db_path)
+                seeded = c.seed(db, CFG, ["one/demo"], [])
+                db.close()
+                limited = RuntimeError("GitHub rate limit reached")
+                with (
+                    patch.object(c, "seed", return_value=seeded),
+                    patch.object(c, "inventory", return_value=(META, "b" * 40, docs)),
+                    patch.object(c, "get", return_value=TEXT),
+                    patch.object(
+                        c.trending, "collect", side_effect=limited if stage == "trending" else None, return_value={}
+                    ),
+                    patch.object(
+                        c.publications, "collect",
+                        return_value={"errors": {"arxiv": "HTTP 429"}} if stage == "papers" else {},
+                    ),
+                    patch.object(
+                        c.workflows, "detect",
+                        side_effect=limited if stage == "workflow_detection" else None, return_value=None,
+                    ),
+                    patch.object(
+                        c.workflows, "scan",
+                        side_effect=[
+                            limited if stage == "workflows_indexed" else {},
+                            limited if stage == "workflows" else {},
+                        ],
+                    ) as scan,
+                    patch.object(sys, "argv", ["catalog.py", "--db", str(db_path), "crawl"]),
+                ):
+                    c.main()
+                    self.assertEqual(scan.call_count, 2)
+                with patch.object(sys, "argv", ["catalog.py", "--db", str(db_path), "export", str(out)]):
+                    c.main()
+                summary = json.loads((out / "summary.json").read_text())
+                self.assertEqual(list(summary["optional_errors"]), [stage])
+                self.assertRegex(str(summary["optional_errors"][stage]), "429|rate limit")
+                self.assertEqual(summary["assessed"], 1)
+                data = json.loads((out / "catalog.json").read_text())
+                self.assertEqual(c.search(data, "guide")["skills"][0]["name"], "guide")
+                self.assertTrue((out / "Skill-Catalog.html").is_file())
 
     def test_private_repo_excluded(self):
         with patch.object(c, "get", return_value=dict(full_name="one/demo", private=True)) as get:
