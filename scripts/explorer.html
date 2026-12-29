@@ -550,15 +550,19 @@
     skills.
   </p>
   <label id="teamChoose">Research task<select id="taskChoice"></select></label>
-  <button id="teamBundle" class="compact accent">Adapt a checked bundle for this task</button>
   <h2>Related workflows</h2>
   <p id="teamContext">Source guides and automatic matches for this task.</p>
   <div id="teamMatches"></div>
   <h2>Proposed combination</h2>
   <p>
-    These role assignments are suggestions. Compatibility and performance are untested. No agents will run.
+    Pick the roles you want. Checked skills include files. Other sources are saved as links for review. These
+    combinations are untested.
   </p>
   <div id="rolesPlan"></div>
+  <div class="chips">
+    <button id="teamBundle" class="compact accent">Add selected roles to my bundle</button>
+    <span id="teamCount" class="mini" aria-live="polite"></span>
+  </div>
 </div>
 <script>
   function openExplorer(records, skills, stats, trends = {}, kit) {
@@ -1249,7 +1253,15 @@
       const task = $("taskChoice").value,
         box = $("rolesPlan"),
         matches = $("teamMatches");
-      $("teamBundle").onclick = () => studio.preset(task);
+      const picks = [];
+      const selection = () => picks.filter((p) => p.include.checked).map((p) => p.value());
+      function updateCount() {
+        const rows = selection(),
+          n = rows.filter((x) => x.skill).length;
+        $("teamBundle").disabled = !rows.length;
+        $("teamCount").textContent = n + " with files · " + (rows.length - n) + " for reference";
+      }
+      $("teamBundle").onclick = () => studio.addTeam(task, selection());
       box.replaceChildren();
       matches.replaceChildren();
       const related = (scoped ? hits : records).filter((r) => labels(r, "Task").includes(task));
@@ -1309,22 +1321,43 @@
               Number(b.repo.toLowerCase() === "k-dense-ai/scientific-agent-skills") -
                 Number(a.repo.toLowerCase() === "k-dense-ai/scientific-agent-skills"),
           );
-        if (!options.length) {
+        const checked = kit.items[key];
+        if (!options.length && !checked) {
           el(card, "p", "No ranked match for " + key + " in this snapshot.");
           continue;
         }
         const label = el(card, "label", key),
           choice = el(label, "select"),
           whyThis = el(card, "div");
-        for (const [i, o] of options.entries()) choice.add(new Option(o.repo, String(i)));
+        if (checked) choice.add(new Option("Include files · " + checked.repo, "checked"));
+        for (const [i, o] of options.entries())
+          choice.add(new Option("Link only · " + o.repo + " / " + o.path, String(i)));
+        const toggle = el(card, "label", "Include this role");
+        toggle.style.display = "flex";
+        const include = el(toggle, "input");
+        include.type = "checkbox";
+        include.checked = !!checked;
+        include.onchange = updateCount;
+        toggle.prepend(include);
+        picks.push({
+          include,
+          value: () =>
+            choice.value === "checked"
+              ? { skill: key, role, output: why }
+              : { reference: options[Number(choice.value)], role, output: why },
+        });
         choice.onchange = () => {
-          const skill = options[Number(choice.value)];
+          const bundled = choice.value === "checked";
+          const skill = bundled ? checked : options[Number(choice.value)];
           whyThis.replaceChildren();
           el(whyThis, "p", skill.description.slice(0, 210) + (skill.description.length > 210 ? "…" : ""));
-          link(whyThis, "Inspect skill ↗", skill.source);
+          if (bundled) el(whyThis, "small", skill.license + " · Checked copy available");
+          else link(whyThis, "Inspect external source ↗", skill.source);
+          updateCount();
         };
         choice.onchange();
       }
+      updateCount();
     }
     const bySource = new Map(records.map((r) => [r.source.toLowerCase(), r]));
     const studio = createStudio({
@@ -1349,5 +1382,6 @@
       if (target) button(box, "Explore workflow", () => jump(target));
     };
     refresh();
+    if (location.hash === "#studio") tab("studio");
   }
 </script>

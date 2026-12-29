@@ -50,9 +50,51 @@
   }
   #steps {
     padding-left: 23px;
+    max-height: 420px;
+    overflow: auto;
+  }
+  #steps textarea {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #ccd9d2;
+    border-radius: 9px;
+    resize: vertical;
+    font:
+      400 15px/1.45 system-ui,
+      sans-serif;
+    color: inherit;
   }
   #steps li:last-child {
     border: none;
+  }
+  #steps label,
+  #recipe label {
+    margin-top: 8px;
+  }
+  #studio input:not([type="checkbox"]),
+  #studio select {
+    width: 100%;
+  }
+  #studio .workbench > div {
+    min-width: 0;
+  }
+  #studio .skillChoice[hidden] {
+    display: none;
+  }
+  #options {
+    max-height: 425px;
+    overflow: auto;
+    margin-top: 10px;
+  }
+  #studio .skillChoice:has(input:checked) {
+    background: #edf5ef;
+  }
+  #studio .skillChoice {
+    cursor: pointer;
+  }
+  #bundleStatus {
+    margin-top: 8px;
+    font-size: 14px;
   }
   #studio .skillChoice {
     display: flex;
@@ -104,37 +146,60 @@
 <div id="studio" hidden>
   <h1>Workflow atlas &amp; project bundles</h1>
   <p>
-    Choose a research plan, adjust the skills and take the collection to your project. These are proposed
-    workflows. No agents run here.
+    Pick your own skills or borrow steps from a suggested workflow. You decide what goes into the download.
   </p>
   <div class="workbench">
     <div>
-      <label>Starting workflow<select id="preset"></select></label>
+      <label>Add a suggested workflow<select id="preset"></select></label>
       <div id="recipe" class="paper">
         <div class="eyebrow" id="pattern"></div>
-        <h2 id="objective"></h2>
+        <label
+          >Project goal<input
+            id="objective"
+            maxlength="500"
+            placeholder="What should this workflow accomplish?"
+        /></label>
         <ol id="steps"></ol>
+        <label
+          >Human checkpoint (optional)<input
+            id="checkpoint"
+            maxlength="500"
+            placeholder="When should the agent stop for review?"
+        /></label>
         <div id="notes"></div>
       </div>
       <div class="paper">
+        <h2>Choose skills</h2>
+        <p>Checked skills include instructions, supporting files and licenses.</p>
+        <input
+          type="search"
+          id="filterSkills"
+          aria-label="Find a checked skill"
+          placeholder="Search checked skills"
+        />
+        <div id="options"></div>
+        <p id="noSkills" hidden>
+          No match in the checked library. Use the Skill index to add external references.
+        </p>
+      </div>
+      <div class="paper" id="relatedExamples">
         <h2>Related source workflows</h2>
         <p>Compare the plan with examples in the catalog. Check each source before adopting it.</p>
         <div id="examples"></div>
-      </div>
-      <div class="paper">
-        <h2>Checked library</h2>
-        <p>
-          Each selection adds its instructions, supporting files and license. Changes here affect the download
-          only.
-        </p>
-        <div id="options"></div>
       </div>
     </div>
     <aside>
       <label>Bundle name<input id="bundleName" maxlength="64" spellcheck="false" /></label>
       <div class="paper">
-        <div class="eyebrow">Your collection</div>
+        <div class="between">
+          <div class="eyebrow">Your collection</div>
+          <button id="blank" class="compact">Start from scratch</button>
+        </div>
         <h2 id="bundleCount" aria-live="polite"></h2>
+        <p id="emptyBundle">
+          Select individual skills, add a suggestion, or mix both. You can change each role and its expected
+          output.
+        </p>
         <div id="selection"></div>
         <div id="savedRefs"></div>
         <div class="chips">
@@ -274,7 +339,9 @@
     const { items, atlas } = kit,
       select = $("preset"),
       chosen = new Set(),
+      roles = new Map(),
       refs = new Map();
+    let base = "";
     const bySource = new Map([...skills, ...records].map((x) => [x.source, x]));
     const status = (msg) => ($("bundleStatus").textContent = msg);
     function download(name, blob) {
@@ -299,9 +366,10 @@
       };
     }
     function manifest() {
-      const spec = atlas[select.value] || {};
+      const spec = atlas[base] || {};
       const steps = [...chosen].map(
         (skill) =>
+          roles.get(skill) ||
           spec.steps?.find((s) => s.skill === skill) || {
             skill,
             role: skill,
@@ -311,13 +379,13 @@
       return {
         format: "skill-finder/v1",
         id: $("bundleName").value.trim(),
-        preset: select.value || null,
-        workflow: { ...spec, steps },
+        preset: base || null,
+        workflow: { ...spec, goal: $("objective").value, checkpoint: $("checkpoint").value, steps },
         skills: [...chosen].map((name) => {
           const { files, ...rest } = items[name];
           return rest;
         }),
-        references: [...refs.values()].map(reference),
+        references: [...refs.values()],
         tested: false,
       };
     }
@@ -326,7 +394,11 @@
         wf = m.workflow;
       if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(m.id))
         return status("Use lowercase letters, digits and hyphens. Start with a letter or digit.");
-      if (!chosen.size) return status("Select at least one checked skill.");
+      if (!chosen.size && refs.size && !zip)
+        return json(m.id + ".json", { ...m, format: "skill-finder/references-v1" });
+      if (!chosen.size) return status("Select at least one checked skill for a ZIP.");
+      if (wf.steps.some((s) => !s.role.trim() || !s.output.trim()))
+        return status("Each checked skill needs a role and an expected output.");
       if (!zip) return json(m.id + ".json", m);
       const guide = [
         "# " + m.id,
@@ -364,7 +436,12 @@
       const m = manifest(),
         wf = m.workflow;
       $("pattern").textContent = wf.pattern || "Custom collection";
-      $("objective").textContent = wf.goal || "Choose the skills you need";
+      $("emptyBundle").hidden = !!chosen.size;
+      $("downloadZip").disabled = !chosen.size;
+      $("downloadPlan").disabled = !chosen.size && !refs.size;
+      $("downloadPlan").textContent = !chosen.size && refs.size ? "Save references JSON" : "Save JSON";
+      $("blank").disabled =
+        !chosen.size && !refs.size && !base && !$("objective").value && !$("checkpoint").value;
       $("bundleCount").textContent =
         chosen.size +
         (chosen.size === 1 ? " skill · " : " skills · ") +
@@ -374,8 +451,17 @@
       for (const input of $("options").querySelectorAll("input")) input.checked = chosen.has(input.value);
       for (const [i, s] of wf.steps.entries()) {
         const li = el($("steps"), "li");
-        el(li, "strong", s.role);
-        el(li, "div", s.output);
+        el(li, "strong", s.skill);
+        for (const [field, label] of [
+          ["role", "Role"],
+          ["output", "Expected output"],
+        ]) {
+          const input = el(el(li, "label", label), field === "role" ? "input" : "textarea");
+          if (field === "output") input.rows = 3;
+          input.value = s[field];
+          input.maxLength = 500;
+          input.oninput = () => roles.set(s.skill, { ...(roles.get(s.skill) || s), [field]: input.value });
+        }
         const row = el($("selection"), "div", null, "between");
         el(row, "strong", s.skill);
         const ops = el(row, "div", null, "chips");
@@ -389,6 +475,7 @@
           }).setAttribute("aria-label", "Move " + s.skill + " earlier");
         button(ops, "Remove", () => {
           chosen.delete(s.skill);
+          roles.delete(s.skill);
           draw();
         });
         const detail = el($("selection"), "details");
@@ -398,18 +485,16 @@
         for (const warning of item.warnings) el(detail, "p", warning);
         el(detail, "small", item.repo + " · " + (item.revision || item.sha256).slice(0, 12));
       }
-      if (wf.checkpoint) {
-        el($("notes"), "b", "Human checkpoint");
-        el($("notes"), "p", wf.checkpoint);
+      if (base) {
         el($("notes"), "b", "What can go wrong");
         el($("notes"), "p", wf.limitation);
-        const missing = atlas[select.value].steps.filter((s) => !chosen.has(s.skill));
+        const missing = atlas[base].steps.filter((s) => !chosen.has(s.skill));
         if (missing.length)
           el($("notes"), "p", "Omitted roles · " + missing.map((s) => s.role).join(", "), "note");
       }
       for (const r of refs.values()) {
         const row = el($("savedRefs"), "div", null, "between");
-        link(row, r.name + " ↗", r.source);
+        link(row, (r.role ? r.role + " · " : "") + r.name + " · " + r.repo + " ↗", r.source);
         button(row, "Remove link", () => {
           refs.delete(r.source);
           draw();
@@ -427,31 +512,80 @@
         button(row, "View workflow", () => jump(r));
         el($("examples"), "p", r.repo + " · " + r.signal, "mini");
       }
-      if (!related.length) el($("examples"), "p", "Save references from Workflows or the Skill index.");
+      $("relatedExamples").hidden = !related.length;
     }
-    function choose(k) {
-      select.value = k;
-      chosen.clear();
-      for (const s of atlas[k]?.steps || []) chosen.add(s.skill);
-      $("bundleName").value = k || "custom";
+    function addSteps(k, steps) {
+      const first = !chosen.size && !base;
+      if (first && k) {
+        base = k;
+        if ($("bundleName").value === "custom") $("bundleName").value = k;
+        $("objective").value ||= atlas[k].goal;
+        $("checkpoint").value ||= atlas[k].checkpoint;
+      }
+      for (const s of steps) {
+        if (s.reference)
+          refs.set(s.reference.source, { ...reference(s.reference), role: s.role, output: s.output });
+        else if (!chosen.has(s.skill)) {
+          chosen.add(s.skill);
+          roles.set(s.skill, { ...s });
+        }
+      }
+      $("filterSkills").value = "";
+      filterSkills();
       draw();
     }
+    function clearDraft() {
+      base = "";
+      select.value = "";
+      roles.clear();
+      chosen.clear();
+      refs.clear();
+      $("objective").value = $("checkpoint").value = $("filterSkills").value = "";
+      $("bundleName").value = "custom";
+      filterSkills();
+      draw();
+    }
+    function filterSkills() {
+      const query = normalize($("filterSkills").value.trim());
+      for (const label of $("options").children) label.hidden = !normalize(label.textContent).includes(query);
+      $("noSkills").hidden = !!$("options").querySelector("label:not([hidden])");
+    }
+    $("filterSkills").oninput = filterSkills;
+    $("blank").onclick = () => {
+      if (
+        confirm("Clear your current selection and start a new bundle? Saved downloads will stay unchanged.")
+      )
+        clearDraft();
+    };
+    $("objective").oninput = $("checkpoint").oninput = () => {
+      $("blank").disabled = false;
+    };
+    select.add(new Option("Choose a suggestion (optional)", ""));
     for (const [id, spec] of Object.entries(atlas)) select.add(new Option(spec.title, id));
-    select.add(new Option("Custom collection", ""));
     for (const [key, item] of Object.entries(items)) {
       const label = el($("options"), "label", null, "skillChoice"),
         input = el(label, "input");
       input.type = "checkbox";
       input.value = key;
       input.onchange = () => {
+        const top = input.getBoundingClientRect().top;
         if (input.checked) chosen.add(key);
-        else chosen.delete(key);
+        else {
+          chosen.delete(key);
+          roles.delete(key);
+        }
         draw();
+        window.scrollBy(0, input.getBoundingClientRect().top - top);
       };
       const text = el(label, "div", key);
       el(text, "small", item.description);
     }
-    select.onchange = () => choose(select.value);
+    select.onchange = () => {
+      if (!select.value) return;
+      addSteps(select.value, atlas[select.value].steps);
+      select.value = "";
+      status("Added suggested skills. Your previous choices and role edits are preserved.");
+    };
     $("assistant").onchange = () => {
       $("commands").textContent = ["on", "status", "off"]
         .map((a) => "python bundle.py " + a + " --project PROJECT --target " + $("assistant").value)
@@ -467,20 +601,31 @@
         if (f.size > 2000000) throw Error();
         const m = JSON.parse(await f.text());
         if (
-          m.format !== "skill-finder/v1" ||
-          !m.skills.length ||
+          !(m.format === "skill-finder/v1"
+            ? m.skills.length
+            : m.format === "skill-finder/references-v1" && !m.skills.length && m.references.length) ||
+          !/^[a-z0-9][a-z0-9-]{0,63}$/.test(m.id) ||
+          m.workflow.steps.length !== m.skills.length ||
+          !m.workflow.steps.every(
+            (s, i) =>
+              s.skill === m.skills[i].name && typeof s.role === "string" && typeof s.output === "string",
+          ) ||
           (m.preset && !Object.hasOwn(atlas, m.preset)) ||
           !m.skills.every((s) => Object.hasOwn(items, s.name) && items[s.name].sha256 === s.sha256) ||
           new Set(m.skills.map((s) => s.name)).size !== m.skills.length ||
           !m.references.every((r) => bySource.has(r.source))
         )
           throw Error();
-        select.value = m.preset || "";
+        clearDraft();
+        base = m.preset || "";
+        $("objective").value = m.workflow.goal || "";
+        $("checkpoint").value = m.workflow.checkpoint || "";
         $("bundleName").value = m.id;
-        chosen.clear();
-        refs.clear();
+        m.workflow.steps.forEach(({ skill, role, output }) => roles.set(skill, { skill, role, output }));
         m.skills.forEach((s) => chosen.add(s.name));
-        m.references.forEach((r) => refs.set(r.source, bySource.get(r.source)));
+        m.references.forEach((r) =>
+          refs.set(r.source, { ...reference(bySource.get(r.source)), role: r.role, output: r.output }),
+        );
         draw();
         status("Restored checked files and known references for this snapshot.");
       } catch {
@@ -489,7 +634,7 @@
         e.target.value = "";
       }
     };
-    choose(select.value);
+    clearDraft();
     let shortlist = {},
       previous = null;
     $("previousFeed").onchange = async (e) => {
@@ -615,14 +760,15 @@
       feed,
       json,
       add(r) {
-        refs.set(r.source, r);
+        if (!refs.has(r.source)) refs.set(r.source, reference(r));
         draw();
         tab("studio");
         status("Saved " + r.name + " as a reference only.");
       },
-      preset(title) {
-        choose(Object.keys(atlas).find((k) => atlas[k].title === title) || "");
+      addTeam(title, steps) {
+        addSteps(Object.keys(atlas).find((k) => atlas[k].title === title) || "", steps);
         tab("studio");
+        status("Added the selected roles. External sources are saved as links only.");
       },
     };
   }

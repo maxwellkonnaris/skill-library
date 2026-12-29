@@ -1,0 +1,80 @@
+// Run with a catalog export, e.g. node bundle-browser.test.mjs ../snapshot/Skill-Catalog.html
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+import { chromium } from "@playwright/test";
+import { unzipSync } from "fflate";
+
+const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("dialog", (d) => d.accept());
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(process.argv[2]).href + "#studio");
+  const tab = (name) => page.click('[data-tab="' + name + '"]');
+  async function save(id) {
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#" + id)]);
+    const chunks = [];
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+    return Buffer.concat(chunks);
+  }
+  await page.waitForSelector("#options input");
+  assert(await page.isDisabled("#downloadZip"));
+  await page.fill("#filterSkills", "citation");
+  await page.check('#options input[value="citation-management"]');
+  await page.fill("#bundleName", "my-study");
+  await page.fill("#objective", "Check my analysis");
+  await page.fill("#checkpoint", "Review before reporting");
+  await page.fill("#steps input", "Claim reviewer");
+  await page.fill("#steps textarea", "Verified citations");
+  await page.selectOption("#preset", "replication");
+  await page.getByLabel("Move statistical-analysis earlier").click();
+  await page.locator("#selection button").filter({ hasText: "Remove" }).last().click();
+  await tab("team");
+  await page.selectOption("#taskChoice", "Peer review");
+  const cards = page.locator("#rolesPlan .paper");
+  await cards.nth(0).locator("input").uncheck();
+  const external = cards.nth(1).locator("select");
+  const hasLinks = (await external.locator("option").count()) > 1;
+  if (hasLinks) await external.selectOption("0");
+  const source = hasLinks ? await cards.nth(1).locator("a").getAttribute("href") : null;
+  await page.click("#teamBundle");
+  const draft = await save("downloadPlan"),
+    plan = JSON.parse(draft);
+  assert.deepEqual(
+    plan.skills.map((x) => x.name),
+    ["statistical-analysis", "citation-management", "critical-code-reviewer", "peer-review"],
+  );
+  assert.equal(plan.id, "my-study");
+  assert.equal(plan.workflow.steps[1].role, "Claim reviewer");
+  assert.equal(plan.workflow.steps[1].output, "Verified citations");
+  assert.equal(plan.workflow.checkpoint, "Review before reporting");
+  if (hasLinks) assert.equal(plan.references[0].source, source);
+  await page.click("#blank");
+  await page.setInputFiles("#importPlan", { name: "plan.json", mimeType: "application/json", buffer: draft });
+  await page.waitForFunction(() => document.getElementById("bundleName").value === "my-study");
+  const zip = unzipSync(await save("downloadZip"));
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(zip["bundle.json"])), plan);
+  assert.deepEqual(
+    [
+      ...new Set(
+        Object.keys(zip)
+          .filter((k) => k.startsWith("skills/"))
+          .map((k) => k.split("/")[1]),
+      ),
+    ],
+    plan.skills.map((s) => s.name),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await page.click("#blank");
+  await tab("explore");
+  await page.getByText("Save to bundle", { exact: true }).click();
+  assert(await page.isDisabled("#downloadZip"));
+  assert.equal(JSON.parse(await save("downloadPlan")).format, "skill-finder/references-v1");
+  assert.deepEqual(errors, []);
+  console.log("Custom workflow download and restore passed");
+} finally {
+  await browser.close();
+}

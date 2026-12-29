@@ -2,7 +2,9 @@
 
 ## Project bundles
 
-Open a new **Skill-Catalog.html** export and choose **Atlas & bundles**. Start with one of nine plans or a custom collection. Add, remove or reorder checked skills, name the collection and download the ZIP. **Save JSON** writes a smaller plan you can reopen or give to an agent. A workflow profile or external skill saved from search is a pinned reference for review. It never adds third-party code to the active selection.
+Open a new **Skill-Catalog.html** export and choose **Atlas & bundles**. The collection starts empty. Search the checked library, select individual skills or mix any of the nine suggested workflows. Adding a suggestion keeps existing skills, order and role edits. The first suggestion added to an empty collection supplies the initial goal and checkpoint. Edit these, set each role and expected output, reorder the steps and give the bundle a project name.
+
+Under **Suggested teams**, choose the roles and source versions you want, then click **Add selected roles to my bundle**. A checked copy adds files. An external source adds a pinned reference for review. **Save JSON** preserves your choices for later editing. A reference-only collection uses the separate `skill-finder/references-v1` format and cannot be activated. Include at least one checked skill to download an installable ZIP. **Start from scratch** clears the current draft after confirmation.
 
 Each ZIP contains `bundle.json`, `WORKFLOW.md`, the selected skill folders with notices, and `bundle.py`. Extract it in its own directory. Check the source, licenses and prerequisites before running any downloaded code. With Python 3.12+ and Tk, run `python bundle.py`, choose an existing project and select **Turn on** or **Turn off**. Without Tk, use `python bundle.py on --project /path/to/project` and the corresponding `status` and `off` commands. Reload the assistant and give it the workflow guide. Activation only manages files. It does not run research, install dependencies or guarantee that the assistant will select a skill.
 
