@@ -32,6 +32,7 @@
     border-color: #08785a;
   }
   #explore h1,
+  #papers h1,
   #trends h1,
   #team h1,
   #compare h1 {
@@ -67,6 +68,7 @@
     margin-top: 16px;
   }
   #toolbar label,
+  #papers label,
   #trends label,
   #advanced label,
   #team label {
@@ -77,6 +79,7 @@
     font-weight: 600;
   }
   #toolbar :is(input, select, button),
+  #papers :is(input, select),
   #trends :is(input, select),
   #advanced select,
   #team select {
@@ -85,6 +88,26 @@
     padding: 10px;
     height: 42px;
     color: #17352f;
+  }
+  #paperRows {
+    display: grid;
+    gap: 14px;
+    overflow-wrap: anywhere;
+  }
+  #paperRows .paper {
+    min-width: 0;
+  }
+  #paperRows h2 {
+    margin: 8px 0;
+    font:
+      normal 23px/1.25 Georgia,
+      serif;
+  }
+  #paperRows .paper p {
+    max-width: 90ch;
+  }
+  #papers label {
+    min-width: 0;
   }
   #trends .filters {
     grid-template-columns: 1fr 1.6fr 1.2fr 2fr;
@@ -474,6 +497,7 @@
 <nav id="nav" aria-label="Catalog views">
   <button data-tab="explore" aria-pressed="true">Workflows</button>
   <button data-tab="studio">Atlas &amp; bundles</button>
+  <button data-tab="papers">Papers &amp; evidence</button>
   <button data-tab="feed">My research</button>
   <button data-tab="library">Skill index</button>
   <button data-tab="trends">Trending</button>
@@ -481,6 +505,44 @@
   <button data-tab="compare" id="compareTab">Compare (0)</button>
 </nav>
 <!-- STUDIO -->
+<div id="papers" hidden>
+  <h1>Papers &amp; evidence</h1>
+  <p>
+    Reviewed studies summarize reported results. Discovery candidates contain unverified clues from
+    publication metadata. A linked repository may be a dependency or a citation.
+  </p>
+  <div class="filters">
+    <label
+      >Search papers<input type="search" id="paperQ" placeholder="Try debate, failure rates or a DOI"
+    /></label>
+    <label
+      >Evidence<select id="paperScope">
+        <option value="all">All papers</option>
+        <option value="reviewed">Reviewed studies</option>
+        <option value="independent">Independent reports</option>
+        <option value="candidates">Discovery candidates</option>
+      </select></label
+    >
+    <label
+      >Reported measure<select id="paperMeasure">
+        <option value="">All measures</option>
+      </select></label
+    >
+    <label
+      >Architecture<select id="paperArch">
+        <option value="">All architectures</option>
+      </select></label
+    >
+  </div>
+  <div class="line">
+    <span id="paperCount" aria-live="polite"></span
+    ><button class="compact" id="paperSave">Download results JSON</button>
+  </div>
+  <div id="paperRows"></div>
+  <div class="foot">
+    <button id="paperPrev">Previous</button><span id="paperPage"></span><button id="paperNext">Next</button>
+  </div>
+</div>
 <div id="trends" hidden>
   <h1>Trending on GitHub</h1>
   <p>Explore all languages. See which repositories kept appearing and which made GitHub’s monthly list.</p>
@@ -565,7 +627,7 @@
   </div>
 </div>
 <script>
-  function openExplorer(records, skills, stats, trends = {}, kit) {
+  function openExplorer(records, skills, stats, trends = {}, kit, papers = []) {
     const selected = new Set(),
       filters = {},
       perPage = 9;
@@ -661,6 +723,7 @@
       if (id === "compare") comparison();
       if (id === "team") teams(true);
       if (id === "feed") studio.feed();
+      if (id === "papers") showPapers();
       window.scrollTo(0, 0);
     }
     for (const b of $("nav").children) b.onclick = () => tab(b.dataset.tab);
@@ -941,6 +1004,114 @@
       el(row, "strong", title);
       return el(row, "div");
     }
+    function paperLink(parent, text, url) {
+      if (!/^https:\/\//.test(url)) return;
+      const a = el(parent, "a", text, "sourceLink");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+    }
+    function studyDetails(box, study, summary) {
+      const d = el(box, "details");
+      el(d, "summary", summary);
+      for (const k of ["baseline", "design", "cost", "uncertainty", "replication", "failures"])
+        fact(d, k[0].toUpperCase() + k.slice(1)).textContent = study[k];
+      paperLink(d, study.title || "Read the evaluation ↗", study.reference);
+    }
+    for (const [id, items] of [
+      ["paperMeasure", papers.flatMap((p) => p.study?.facets || [])],
+      ["paperArch", papers.flatMap((p) => p.architectures)],
+    ])
+      for (const value of [...new Set(items)].sort()) el($(id), "option", value).value = value;
+    let paperStart = 0;
+    function showPapers() {
+      const terms = normalize($("paperQ").value).split(/\s+/).filter(Boolean);
+      const scope = $("paperScope").value,
+        measure = $("paperMeasure").value,
+        arch = $("paperArch").value;
+      const rows = papers.filter((p) => {
+        if (
+          (scope === "reviewed" && !p.study) ||
+          (scope === "candidates" && p.study) ||
+          (scope === "independent" && p.study?.type !== "Independent report")
+        )
+          return false;
+        if ((measure && !p.study?.facets.includes(measure)) || (arch && !p.architectures.includes(arch)))
+          return false;
+        const value = normalize(JSON.stringify(p));
+        return terms.every((t) => value.includes(t));
+      });
+      const holder = $("paperRows"),
+        reviewed = rows.filter((p) => p.study).length;
+      holder.replaceChildren();
+      $("paperCount").textContent = reviewed + " reviewed · " + (rows.length - reviewed) + " candidates";
+      $("paperSave").disabled = !rows.length;
+      $("paperSave").onclick = () => studio.json("papers.json", rows);
+      $("paperPrev").disabled = paperStart === 0;
+      $("paperNext").disabled = paperStart + 10 >= rows.length;
+      $("paperPage").textContent = rows.length
+        ? paperStart + 1 + "–" + Math.min(paperStart + 10, rows.length) + " of " + rows.length
+        : "No matches. Try fewer filters.";
+      for (const p of rows.slice(paperStart, paperStart + 10)) {
+        const card = el(holder, "div", null, "paper"),
+          s = p.study;
+        el(
+          card,
+          "div",
+          [s?.type || "Discovery candidate", p.year, p.workflow].filter(Boolean).join(" · "),
+          "eyebrow",
+        );
+        el(card, "h2", p.title);
+        const labels = el(card, "div", null, "chips");
+        for (const label of [...p.architectures, ...p.cues]) el(labels, "span", label, "chip");
+        if (s) {
+          el(card, "strong", s.metric);
+          el(card, "p", s.result);
+          el(card, "p", s.replication, "mini");
+          studyDetails(card, s, "Baseline, design, cost and limitations");
+        } else {
+          for (const excerpt of p.excerpts) el(card, "p", "Abstract excerpt · " + excerpt, "mini");
+          if (!p.repositories.length) el(card, "p", "No GitHub link found in the material checked.", "mini");
+        }
+        const actions = el(card, "div", null, "chips");
+        paperLink(actions, "Read paper ↗", p.reference);
+        for (const repo of p.repositories) {
+          link(actions, repo + " ↗", "https://github.com/" + repo);
+          if (!s && records.some((r) => r.repo.toLowerCase() === repo.toLowerCase()))
+            button(actions, "Browse " + repo, () => openRepo(repo, "workflows"));
+        }
+        const profile = p.source && bySource.get(p.source.toLowerCase());
+        if (profile) {
+          button(actions, "Explore workflow", () => jump(profile));
+          button(actions, "Save reference", () => studio.add(profile));
+          compareButton(actions, profile);
+        }
+        if (p.origins.length) {
+          const provenance = el(card, "details");
+          el(provenance, "summary", "Discovery sources (" + p.origins.length + ")");
+          for (const origin of p.origins)
+            paperLink(
+              el(provenance, "div"),
+              [origin.provider, origin.topic, origin.checked.slice(0, 10)].join(" · ") + " ↗",
+              origin.linksFrom,
+            );
+        }
+      }
+    }
+    for (const id of ["paperQ", "paperScope", "paperMeasure", "paperArch"])
+      $(id).oninput = () => {
+        paperStart = 0;
+        showPapers();
+      };
+    for (const [id, step] of [
+      ["paperPrev", -10],
+      ["paperNext", 10],
+    ])
+      $(id).onclick = () => {
+        paperStart += step;
+        showPapers();
+        $("paperCount").scrollIntoView();
+      };
     function evidence(box, r) {
       el(box, "h3", "Scientific evidence");
       el(
@@ -950,16 +1121,16 @@
         "mini",
       );
       const e = r.tags.Evidence || {};
-      for (const study of r.studies) {
-        const d = el(box, "details");
-        el(d, "summary", study.type + " · " + study.metric + " · " + study.result);
-        for (const k of ["baseline", "design", "cost", "uncertainty", "replication", "failures"])
-          fact(d, k).textContent = study[k];
-        const a = el(d, "a", "Read the evaluation ↗");
-        a.href = study.reference;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-      }
+      for (const study of r.studies)
+        studyDetails(box, study, study.type + " · " + study.metric + " · " + study.result);
+      el(box, "h4", "Mentions in the pinned file");
+      if (r.studies.length)
+        el(
+          box,
+          "p",
+          "Unknown here means the file has no matching label. See the studies above for reported measurements.",
+          "mini",
+        );
       const fields = {
         "Paper or preprint": ["Paper link"],
         Implementation: ["Implementation"],
@@ -987,7 +1158,8 @@
           if (on) selected.delete(r);
           else if (selected.size < 3) selected.add(r);
           $("compareTab").textContent = "Compare (" + selected.size + ")";
-          detail();
+          if (active) detail();
+          if (!$("papers").hidden) showPapers();
           comparison();
         },
         on ? "compact" : "compact accent",
@@ -1383,5 +1555,6 @@
     };
     refresh();
     if (location.hash === "#studio") tab("studio");
+    if (location.hash === "#papers") tab("papers");
   }
 </script>

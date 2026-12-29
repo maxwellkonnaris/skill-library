@@ -22,6 +22,7 @@ from pathlib import Path
 
 import yaml
 import bundles
+import publications
 import research
 import trending
 import workflows
@@ -64,6 +65,7 @@ def database(path):
         repo TEXT COLLATE NOCASE, revision TEXT, path TEXT, version INTEGER, data TEXT, status TEXT,
         PRIMARY KEY(repo,path));
     """)
+    publications.initialize(db, workflows.guides())
     return db
 
 
@@ -275,6 +277,9 @@ def crawl(db, args, cfg):
     ):
         trending.collect(db, get, start)
         trending_order = trending.priority(db)
+        if not args.resume:
+            report = publications.collect(db, publications.DEFAULT_TOPIC, start)
+            print(json.dumps(report), file=sys.stderr)
     sources, page = seed(db, cfg, args.repo, errors) if not args.resume else ({}, None)
     queue = [
         r["slug"]
@@ -573,7 +578,13 @@ def snapshot(db):
     profiles, summary["workflows"] = workflows.snapshot(db, rows)
     trends = trending.snapshot(db, summary["generated"])
     summary["trending"] = {m: v["coverage"] for m, v in trends.items()}
-    return {"summary": summary, "skills": rows, "workflows": profiles, "trending": trends}
+    papers = publications.snapshot(db, profiles)
+    summary["papers"] = dict(
+        total=len(papers),
+        reviewed=sum("study" in p for p in papers),
+        independent=sum(p.get("study", {}).get("type") == "Independent report" for p in papers),
+    )
+    return {"summary": summary, "skills": rows, "workflows": profiles, "trending": trends, "papers": papers}
 
 
 def search(data, query="", status="ranked", category="", copies=False, limit=20, offset=0):
@@ -644,6 +655,7 @@ def export(db, directory):
         ("summary", data["summary"]),
         ("workflows", data["workflows"]),
         ("trending", data["trending"]),
+        ("papers", data["papers"]),
     ):
         (directory / f"{name}.json").write_text(
             json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf8"
@@ -658,7 +670,7 @@ def export(db, directory):
         for r in db.execute("SELECT * FROM history ORDER BY observed,id"):
             print(json.dumps(dict(dict(r), data=json.loads(r["data"]))), file=f)
     kit = bundles.kit()
-    bundles.portable(directory / "skill-finder.pyz", kit, data["workflows"])
+    bundles.portable(directory / "skill-finder.pyz", kit, data["workflows"], data["papers"])
     (directory / "atlas.json").write_text(json.dumps(kit["atlas"], indent=2), encoding="utf8")
     bundle = base64.b64encode(
         gzip.compress(
@@ -693,6 +705,16 @@ def serve(data, port):
                     result = data["summary"]
                 elif parts.path == "/v1/trending":
                     result = data["trending"].get(q["month"], {}) if "month" in q else data["trending"]
+                elif parts.path == "/v1/papers":
+                    result = research.find_papers(
+                        data["papers"],
+                        q.get("q", ""),
+                        q.get("scope", "all"),
+                        int(q.get("limit", 20)),
+                        int(q.get("offset", 0)),
+                        q.get("measure", ""),
+                        q.get("architecture", ""),
+                    )
                 elif parts.path == "/v1/workflows":
                     offset = max(0, int(q.pop("offset", 0)))
                     limit = max(1, min(int(q.pop("limit", 20)), 100))
@@ -807,6 +829,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=ROOT / "catalog-data/index.sqlite3")
     sub = parser.add_subparsers(dest="command", required=True)
+    collect = sub.add_parser(
+        "discover-papers", help="Collect public metadata and unverified repository links"
+    )
+    collect.add_argument("topic", nargs="?", default=publications.DEFAULT_TOPIC)
+    collect.add_argument("--provider", choices=tuple(publications.PROVIDERS), action="append")
+    collect.add_argument("--limit", type=int, default=5, help="Records per provider (1–50)")
+    collect.add_argument(
+        "--pages", type=int, default=0, help="Look for more links in up to 10 arXiv HTML papers"
+    )
+    collect.add_argument(
+        "--scan-repos", type=int, default=0, help="Statically inspect up to 10 linked GitHub repositories"
+    )
+    papers = sub.add_parser("papers")
+    research.paper_args(papers)
     trends = sub.add_parser("trending", help="Collect GitHub Trending and queue repositories for inspection")
     trends.add_argument("--month", help="Calendar month to backfill (YYYY-MM, defaults to current UTC month)")
     scan = sub.add_parser("scan-workflows", help="Read public source files without executing them")
@@ -858,11 +894,59 @@ def main():
     bench.add_argument("--repeats", type=int, default=2)
     bench.add_argument("--seed", type=int, default=123)
     args = parser.parse_args()
-    if args.command not in ("crawl", "scan-workflows", "trending") and not args.db.is_file():
+    if (
+        args.command not in ("crawl", "scan-workflows", "trending", "discover-papers", "papers")
+        and not args.db.is_file()
+    ):
         parser.error("No database. Run crawl first or provide --db.")
     args.db.parent.mkdir(parents=True, exist_ok=True)
     db = database(args.db)
-    if args.command in ("index-text", "search-text"):
+    try:
+        run_command(db, args, parser)
+    finally:
+        db.close()
+
+
+def run_command(db, args, parser):
+    if args.command == "discover-papers":
+        if not 0 <= args.scan_repos <= 10:
+            parser.error("Choose 0–10 linked repositories")
+        try:
+            report = publications.collect(db, args.topic, now(), args.provider, args.limit, args.pages)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if not report["counts"]:
+            print(json.dumps(report))
+            parser.error("All publication sources failed. Existing records retained.")
+        repos = report["repositories"][: args.scan_repos]
+        if repos:
+            try:
+                report["scan"] = workflows.scan(
+                    db,
+                    argparse.Namespace(
+                        repo=repos, repos=len(repos), documents=15 * len(repos), indexed=False, query=None
+                    ),
+                    sys.modules[__name__],
+                    quiet=True,
+                )
+            except (OSError, RuntimeError, ValueError) as exc:
+                report["errors"]["scan"] = str(exc)
+        print(json.dumps(report))
+    elif args.command == "papers":
+        print(
+            json.dumps(
+                research.find_papers(
+                    publications.snapshot(db, workflows.guides()),
+                    args.query,
+                    args.scope,
+                    args.limit,
+                    args.offset,
+                    args.measure,
+                    args.architecture,
+                )
+            )
+        )
+    elif args.command in ("index-text", "search-text"):
         index_path = args.db.with_name(args.db.name + ".text.sqlite3")
         if args.command == "search-text" and not index_path.exists():
             parser.error("Run index-text first")

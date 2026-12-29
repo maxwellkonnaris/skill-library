@@ -142,7 +142,7 @@ class WorkflowTests(unittest.TestCase):
         question = "How are people using multiple agents for statistical analysis?"
         self.assertEqual(
             {r["name"] for r in w.search(records, question, {"diagram": "Source guide"})},
-            {"Scholar Analyze", "Scholar Code Review"},
+            {"Scholar Analyze", "Scholar Code Review", "CMBAgent"},
         )
         self.assertFalse(w.search([dict(records[0], name="Multi-tenant agent", keywords=[])], "multi-agent"))
         self.assertTrue(w.search(records, "Which workflows help with experimentation?"))

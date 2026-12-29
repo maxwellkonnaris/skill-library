@@ -111,11 +111,12 @@ def kit():
     )
 
 
-def portable(out, data, profiles=()):
+def portable(out, data, profiles=(), papers=()):
     """A dependency-free CLI built from the same checked files as the offline catalog."""
     with zipfile.ZipFile(out, "x", zipfile.ZIP_DEFLATED) as archive:
         archive.write(HERE / "research.py", "research.py")
         archive.writestr("workflows.json", json.dumps(profiles))
+        archive.writestr("papers.json", json.dumps(papers))
         archive.writestr("library.json", json.dumps(data))
         archive.writestr("LICENSE", data["license"])
         archive.writestr(
@@ -412,6 +413,11 @@ def run(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     if not TRUSTED:
+        import research
+
+        papers = sub.add_parser("papers")
+        research.paper_args(papers)
+        papers.add_argument("--papers", type=Path, help="Use an exported papers.json")
         sub.add_parser("list")
         if not getattr(sys, "frozen_kit", None):
             sub.add_parser("build").add_argument("--output", type=Path, required=True)
@@ -439,6 +445,17 @@ def run(argv=None):
         if action in ("on", "off"):
             p.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.action == "papers":
+        if args.papers:
+            rows = json.loads(args.papers.read_text(encoding="utf8"))
+        elif getattr(sys, "frozen_kit", None):
+            with zipfile.ZipFile(sys.argv[0]) as archive:
+                rows = json.loads(archive.read("papers.json"))
+        else:
+            parser.error("Supply --papers path/to/papers.json")
+        return research.find_papers(
+            rows, args.query, args.scope, args.limit, args.offset, args.measure, args.architecture
+        )
     if args.action == "status":
         return project("status", args.project, args.target)
     if args.action == "on" and not TRUSTED and re.fullmatch("[a-z0-9][a-z0-9-]{0,63}", str(args.bundle)):
@@ -479,7 +496,10 @@ def run(argv=None):
         associations = research.related_topics(profiles)
         topics = {topic for t in terms for topic in associations.get(t, [])}
         references = [
-            {k: r[k] for k in ("name", "source", "revision", "status", "path", "repo", "signal", "line")}
+            dict(
+                {k: r[k] for k in ("name", "source", "revision", "status", "path", "repo", "signal", "line")},
+                papers=[{"reference": s["reference"], "type": s["type"]} for s in r.get("studies", [])],
+            )
             for r in hits
         ]
     if args.action in ("list", "search"):

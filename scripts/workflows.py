@@ -539,7 +539,7 @@ def snapshot(db, skills):
     )
 
 
-def scan(db, args, catalog):
+def scan(db, args, catalog, *, quiet=False):
     """Refresh a bounded set of public sources. Keep prior pins when a refresh fails."""
     refresh = getattr(args, "refresh", False)
     limit = 4000 if (args.indexed or refresh) and not (args.repo or args.query) else 500
@@ -642,6 +642,9 @@ def scan(db, args, catalog):
                 "INSERT OR REPLACE INTO workflow_files VALUES(?,?,?,?,?,?)",
                 (*job[:3], VERSION, json.dumps(data) if data else None, status),
             )
-    print(json.dumps(dict(attempted=len(jobs), errors=errors), indent=2))
+    report = dict(attempted=len(jobs), completed=completed, errors=errors)
+    if not quiet:
+        print(json.dumps(report, indent=2))
     if errors and not completed and (jobs or not batches):
         raise RuntimeError("No workflow sources could be refreshed")
+    return report

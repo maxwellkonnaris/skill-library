@@ -42,6 +42,39 @@ TASKS = {
 }
 
 
+def paper_args(parser):
+    parser.add_argument("query", nargs="?", default="")
+    parser.add_argument("--scope", choices=("all", "reviewed", "independent", "candidates"), default="all")
+    parser.add_argument(
+        "--measure", default="", help="Reviewed facet, e.g. Measured cost or Single-agent baseline"
+    )
+    parser.add_argument("--architecture", default="", help="Architecture label, e.g. Sequential")
+    parser.add_argument("--limit", type=int, default=20)
+    parser.add_argument("--offset", type=int, default=0)
+
+
+def find_papers(papers, query="", scope="all", limit=20, offset=0, measure="", architecture=""):
+    if scope not in ("all", "reviewed", "independent", "candidates"):
+        raise ValueError("Invalid paper scope")
+
+    def matches(p):
+        study = p.get("study")
+        if measure and (not study or measure not in study["facets"]):
+            return False
+        if architecture and architecture not in p["architectures"]:
+            return False
+        if scope == "reviewed" and not study or scope == "candidates" and study:
+            return False
+        if scope == "independent" and (not study or study["type"] != "Independent report"):
+            return False
+        text = re.sub("[-_]+", " ", json.dumps(p, ensure_ascii=False).lower())
+        return all(term in text for term in re.sub("[-_]+", " ", query.lower()).split())
+
+    hits = [p for p in papers if matches(p)]
+    offset = max(0, offset)
+    return dict(total=len(hits), offset=offset, papers=hits[offset : offset + min(100, max(1, limit))])
+
+
 def fields(r):
     tags = r["tags"]
     terms = [
@@ -55,6 +88,7 @@ def fields(r):
         *r.get("keywords", []),
         *[v for group in tags.values() for v in group],
         *[a[0] for a in r["roles"]],
+        *[term for s in r.get("studies", []) for term in (s.get("title", ""), *s.get("facets", []))],
     ]
     if tags.get("Verification"):
         terms.append("verification")

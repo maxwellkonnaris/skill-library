@@ -121,6 +121,11 @@
     question: How does the moderator surface information the discussion has missed?
     studies:
       - type: Author report
+        title: "Into the Unknown Unknowns: Engaged Human Learning through Participation in Language Model Agent Conversations"
+        year: 2024
+        doi: 10.18653/v1/2024.emnlp-main.554
+        facets: [Human preference]
+        outcomes: {preference_percent_vs_search: 70, preference_percent_vs_chatbot: 78}
         reference: https://aclanthology.org/2024.emnlp-main.554/
         baseline: Google Search and a retrieval-augmented chatbot in separate groups
         design: Jiang et al. (EMNLP 2024), section 6. Each participant used two systems on different topics. The analysis included 10 search comparisons and 9 chatbot comparisons.
@@ -144,6 +149,185 @@
     edges:
       - [Moderator, Expert, 61, Raise a question for discussion]
       - [Human, Expert, 62, Steer the discussion]
+- repo: composable-models/llm_multiagent_debate
+  revision: 9846749350eb917ae5bfaaff4c645fc705b8d3af
+  path: math/gen_math.py
+  title: Multiagent debate
+  data:
+    signal: Source guide
+    line: 107
+    summary: Each solver sees the other solvers’ prior answers and revises its own. The voting step scores the most frequent parsed answer.
+    question: Does exchanging answers improve accuracy over spending the same budget on independent samples?
+    tags:
+      Architecture: {Iterative: 107, Consensus: 138}
+      Task: {Reasoning: 102}
+      Coordination: {Peer exchange: 112}
+      Evidence: {Implementation: 107}
+    roles:
+      - [Solver, 117, Propose or revise an answer., Problem and peer messages, Answer, Language model]
+      - [Peer, 111, Supply a previous response to another solver., Same problem, Previous response, Language model]
+      - [Vote, 138, Select the most frequent final answer., Parsed numbers, Scored prediction, Python]
+    edges:
+      - [Peer, Solver, 112, Share the previous round]
+      - [Solver, Vote, 133, Collect parsed answers]
+    studies:
+      - type: Author report
+        title: Improving Factuality and Reasoning in Language Models through Multiagent Debate
+        year: 2023
+        reference: https://arxiv.org/abs/2305.14325v1
+        facets: [Single-agent baseline, Reliability]
+        baseline: One agent, one agent with reflection, and majority voting without debate
+        design: Du et al., Table 1. Arithmetic questions with three agents and two debate rounds. The linked example defaults to two agents and three rounds (lines 89–90).
+        metric: Arithmetic accuracy
+        result: 81.8% for debate, 67.0% for one agent, 72.1% with reflection and 69.0% for voting.
+        outcomes: {accuracy_percent: {debate: 81.8, single: 67.0, reflection: 72.1, voting: 69.0}}
+        cost: Three agents and two rounds. Table 1 does not match inference budgets or report dollars per question.
+        uncertainty: Reported ± values are 2.3, 4.7, 4.5 and 4.6 percentage points respectively. No paired interval for the differences is given in the table.
+        replication: Smit et al. independently evaluated the protocol on other benchmarks. A direct rerun of this arithmetic comparison is unknown.
+        failures: A vote can preserve a shared error. The example skips unparseable responses and can skip scoring a problem (lines 129–144).
+      - type: Independent report
+        title: Should we be going MAD? A Look at Multi-Agent Debate Strategies for LLMs
+        year: 2024
+        reference: https://arxiv.org/abs/2311.17371v3
+        companion: instadeepai/DebateLLM
+        facets: [Single-agent baseline, Independent evaluation, Reliability]
+        baseline: Single-agent prompting and self-consistency
+        design: Smit et al., sections 2–3 and Table 2. Best GPT-3.5 configuration by method on MMLU, one of seven benchmarks. Society of Mind implements the Du et al. protocol.
+        metric: Best MMLU accuracy
+        result: 73% for Society of Mind, 76% for a single agent and 78% for self-consistency.
+        outcomes: {accuracy_percent: {debate: 73, single: 76, self_consistency: 78}}
+        cost: The authors examine calls and token costs separately. These maxima are across configurations with different budgets.
+        uncertainty: Corresponding medians are 70%, 72% and 75%. These are configuration summaries, not confidence intervals.
+        replication: Independent implementation in DebateLLM. Different prompts and settings preclude a direct replication claim.
+        failures: The best debate configuration trails both comparators on this dataset. Rankings vary by dataset.
+- repo: SamuelSchmidgall/AgentLaboratory
+  revision: d9017d90e329112d2a80b7712f37ee9094d2cd27
+  path: README.md
+  title: Agent Laboratory
+  data:
+    signal: Source guide
+    line: 36
+    summary: Specialized agents review literature, plan and run experiments, then write a report. The diagram groups contributors by phase.
+    question: Which stages cost the most, and is a successful stage sufficient to establish a correct conclusion?
+    tags:
+      Architecture: {Sequential: 36}
+      Task: {Literature review: 36, Experimentation: 36}
+      Evidence: {Paper link: 13}
+    roles:
+      - [Literature review, 36, Collect and analyze publications., Research idea, Relevant literature, arXiv]
+      - [Experimentation, 36, Plan and run the analysis., Literature and data, Results, Python]
+      - [Report writing, 36, Summarize findings., Results, Research report, LaTeX]
+    edges:
+      - [Literature review, Experimentation, 36, Inform planning]
+      - [Experimentation, Report writing, 36, Supply findings]
+    studies:
+      - type: Author report
+        title: "Agent Laboratory: Using LLM Agents as Research Assistants"
+        year: 2025
+        reference: https://arxiv.org/abs/2501.04227v2
+        facets: [Measured cost, Reliability]
+        baseline: The same workflow with GPT-4o, o1-mini and o1-preview. No single-agent arm in this comparison.
+        design: Schmidgall et al., Figure 8 and the accompanying runtime, cost and success-rate discussion. Seven subtasks per workflow.
+        metric: Mean subtask success
+        result: 94.3% for GPT-4o, 92.8% for o1-mini and 95.7% for o1-preview.
+        outcomes:
+          subtask_success_percent: {gpt-4o: 94.3, o1-mini: 92.8, o1-preview: 95.7}
+          workflow_usd: {gpt-4o: 2.33, o1-mini: 7.51, o1-preview: 13.10}
+          workflow_seconds: {gpt-4o: 1165.4, o1-mini: 3616.8, o1-preview: 6201.3}
+        cost: Averaged over whole workflows, $2.33 and 1,165.4 s for GPT-4o, $7.51 and 3,616.8 s for o1-mini, $13.10 and 6,201.3 s for o1-preview.
+        uncertainty: These averages have no interval in the accompanying text. Subtasks within a run need not be independent.
+        replication: Independent replication of these estimates unknown.
+        failures: Data preparation succeeded 80% of the time with o1-mini. Subtask completion does not establish end-to-end success or scientific validity.
+- repo: SakanaAI/AI-Scientist
+  revision: 22eb79b747d6df6cef821d495b5e99996c9771ee
+  path: launch_scientist.py
+  title: The AI Scientist
+  data:
+    signal: Source guide
+    line: 222
+    summary: A coding assistant runs experiments and writes up results. A review ensemble reads the generated paper. These stages can share a model.
+    question: How often do ideas become executable experiments, and what does a positive review establish?
+    tags:
+      Architecture: {Sequential: 255, Iterative: 273}
+      Task: {Experimentation: 222, Peer review: 269}
+      Evidence: {Implementation: 222, Failure discussion: 281}
+    roles:
+      - [Experimenter, 222, Run the proposed experiment., Idea and baseline, Experiment files, Coding assistant]
+      - [Writer, 255, Write the paper., Experiment folder, Manuscript, Coding assistant]
+      - [Reviewer, 269, Evaluate the resulting paper., Paper text, Review, Review ensemble]
+    edges:
+      - [Experimenter, Writer, 255, Read the experiment folder]
+      - [Writer, Reviewer, 268, Load the generated PDF]
+    studies:
+      - type: Author report
+        title: "The AI Scientist: Towards Fully Automated Open-Ended Scientific Discovery"
+        year: 2024
+        reference: https://arxiv.org/abs/2408.06292v3
+        facets: [Reliability, Failure rates]
+        baseline: GPT-4o one-shot reviewer without score calibration and an always-reject rule on the same papers
+        design: Lu et al., Table 1. Predicting acceptance for 500 ICLR 2022 papers. GPT-4o one-shot reviews with score threshold 6.
+        metric: Balanced accuracy of the reviewer
+        result: 65% at threshold 6, 60% uncalibrated and 50% for always reject.
+        outcomes: {balanced_accuracy_percent: {threshold_6: 65, uncalibrated: 60, reject_all: 50}, false_positive_percent: 31, false_negative_percent: 39}
+        cost: Five reviews and five reflection rounds for the GPT-4o setup. Reviewer-only cost unknown.
+        uncertainty: The paper reports 95% bootstrap intervals of ±4 percentage points for both GPT-4o estimates. No paired interval for the difference is reported here.
+        replication: The independent FunkSVD study evaluates the pipeline on a new task. It does not repeat this reviewer benchmark.
+        failures: False positive rate 31% and false negative rate 39% at threshold 6. Conference decisions are a proxy for paper quality.
+      - type: Independent report
+        title: "Evaluating Sakana’s AI Scientist for Autonomous Research: Wishful Thinking or an Emerging Reality Towards ‘Artificial Research Intelligence’ (ARI)?"
+        year: 2025
+        reference: https://arxiv.org/abs/2502.14297v2
+        companion: null
+        facets: [Independent evaluation, Measured cost, Failure rates, Reliability]
+        baseline: No concurrent control. The authors compare costs descriptively with the original report of about $15 per paper.
+        design: Beel et al., sections 2.1 and 2.7 and Table 1. Two seed and ten generated ideas, GPT-4o (2024-05-13), CPU-based FunkSVD recommender experiments.
+        metric: Ideas blocked by coding errors
+        result: 5 of 12 failed to execute (about 42%). Seven produced manuscripts with reviews.
+        outcomes: {ideas: 12, execution_failures: 5, manuscripts: 7, total_usd: 42, usd_per_manuscript: 6}
+        cost: $42 total, or $6 per completed manuscript including spending on failed ideas.
+        uncertainty: One small case study. Ideas share a template and two were supplied by the evaluators. No interval or general failure probability inferred.
+        replication: Independent rerun of the system with a different task and template. Exact code and benchmark equivalence unverified.
+        failures: An executable cross-validation experiment kept the parameter fixed and omitted the baseline rerun. Execution alone overstates correctness.
+- repo: CMBAgents/cmbagent
+  revision: efb8833c688d1292b52900b90f3192ae93a70fa2
+  path: README.md
+  title: CMBAgent
+  data:
+    signal: Source guide
+    line: 18
+    summary: A planner and reviewer agree on steps for an engineer and a researcher. An adaptive review can revise outstanding steps. This diagram describes the linked implementation.
+    question: Which checks distinguish a successful computation from a faithful reproduction of the original analysis?
+    tags:
+      Architecture: {Sequential: 20, Iterative: 25}
+      Task: {Statistical analysis: 7}
+      Framework: {LangGraph: 7}
+      Coordination: {Shared workspace: 22}
+      Evidence: {Implementation: 30}
+    roles:
+      - [Planning, 18, Negotiate a plan., Task and files, Assigned steps, Planner and reviewer]
+      - [Engineer, 21, Write and test scripts., Assigned step, Code and results, Python]
+      - [Researcher, 22, Report on the workspace., Results, Report, Workspace files]
+      - [Adaptive review, 23, Reconsider remaining steps., Completed step, Updated plan, Review model]
+    edges:
+      - [Planning, Engineer, 21, Assign a coding step]
+      - [Planning, Researcher, 22, Assign a reporting step]
+      - [Engineer, Adaptive review, 23, Review completed code]
+      - [Researcher, Adaptive review, 24, Review completed report]
+    studies:
+      - type: Author report
+        title: Multi-Agent System for Cosmological Parameter Analysis
+        year: 2024
+        reference: https://arxiv.org/abs/2412.00431v2
+        facets: [Measured cost, Case study]
+        baseline: Original ACT DR6 lensing analysis chains. No timed human or single-agent control.
+        design: Laverick et al., Figure 2 and page 6. A GPT-4o system used four MCMC chains on ten CPU cores for one cosmological parameter analysis.
+        metric: Reported reproduction time
+        result: About 40 minutes overall, including eight minutes for sampling. The authors report close visual agreement of the contours.
+        outcomes: {elapsed_minutes: 40, sampling_minutes: 8, main_session_usd: 1.55}
+        cost: $1.55 for the main session. Downloading chains and plotting each cost under $0.10 in separate sessions.
+        uncertainty: Page 6 reports 273,843 tokens while the limitations discussion reports 274,483. No repeat-run distribution or controlled time saving.
+        replication: The developers reproduced an external analysis. Independent replication of the agent workflow is unknown. The linked repository has evolved since the paper.
+        failures: The authors identify physically incorrect responses and retrieval difficulties with tables and equations. Failure frequency unknown.
 - repo: zou-group/virtual-lab
   revision: 8a3a4fd9ccc0cd297bd523751e03bc9527c91832
   path: README.md

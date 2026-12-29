@@ -363,6 +363,7 @@
         path: r.path,
         repo: r.repo,
         evaluations: r.studies?.length || 0,
+        papers: (r.studies || []).map(({ reference, type }) => ({ reference, type })),
       };
     }
     function manifest() {
