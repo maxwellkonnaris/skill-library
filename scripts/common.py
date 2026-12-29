@@ -26,7 +26,12 @@ BLOCK_TEXT = [
 ]
 # Folder checks can evolve independently of the catalog's cached evaluation version.
 FOLDER_BLOCKS = [
-    (r"\b(?:ba|z)?sh\s+<\(\s*(?:curl|wget)\b", "runs a download via process substitution"),
+    (r"\b(?:(?:ba|z)?sh|source)\s+<\(\s*(?:curl|wget)\b", "runs a download via process substitution"),
+    (r"\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+(?:-E\s+)?)?(?:python(?:\d+(?:\.\d+)?)?|node|perl|bash)\b",
+     "pipes a download into an interpreter"),
+    (r"""\b(?:bash\s+-c|eval)\s+["']?\$\(\s*(?:curl|wget)\b""", "executes a downloaded command"),
+    (r"\b(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n|]*\|\s*(?:iex|Invoke-Expression)\b",
+     "runs a PowerShell download"),
     (r"""\bPath\.home\(\s*\)\s*/\s*['"]\.ssh(?:/|['"])""", "reads SSH keys"),
 ]
 # Patterns that are allowed but reported, so you know what a skill's scripts do.
