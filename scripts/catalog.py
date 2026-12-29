@@ -100,7 +100,7 @@ def get(address, raw=False, limit=None):
                     raise ValueError("size limit")
                 return data.decode("utf-8-sig") if raw else json.loads(data)
         except urllib.error.HTTPError as exc:
-            if exc.code in (403, 429) and (
+            if exc.code == 429 or exc.code == 403 and (
                 exc.headers.get("Retry-After") or exc.headers.get("X-RateLimit-Remaining") == "0"
             ):
                 raise RuntimeError("GitHub rate limit reached. Resume the same database later.") from exc
@@ -112,7 +112,43 @@ def get(address, raw=False, limit=None):
         time.sleep(1)
 
 
-def seed(db, cfg, explicit, errors):
+class ReadBudget:
+    """Share a deadline across crawl stages and drain successful in-flight reads."""
+    API, RAW, SLUG = API, RAW, SLUG
+
+    def __init__(self, settings):
+        self.deadline = time.monotonic() + 60 * settings.get("read_minutes", 70)
+        self.reason = None
+
+    def stopped(self):
+        if not self.reason and time.monotonic() >= self.deadline:
+            self.reason = "Crawl time limit reached"
+        return bool(self.reason)
+
+    def read(self, fn, *args):
+        if not self.stopped():
+            try:
+                return fn(*args)
+            except RuntimeError as exc:
+                if "rate limit" not in str(exc).lower():
+                    raise
+                self.reason = str(exc)
+        return None
+
+    # Optional workflow and trending scans share the clock but handle their own rate limits.
+    def get(self, *args):
+        if self.stopped():
+            raise RuntimeError(self.reason)
+        return get(*args)
+
+    def inventory(self, *args, **kwargs):
+        if self.stopped():
+            raise RuntimeError(self.reason)
+        return inventory(*args, **kwargs)
+
+
+def seed(db, cfg, explicit, errors, reads=None):
+    reads = reads or ReadBudget(cfg["catalog"])
     sources = defaultdict(set)
 
     def add(repo, origin):
@@ -130,7 +166,9 @@ def seed(db, cfg, explicit, errors):
         for entry in cfg["awesome_lists"]:
             repo = entry["repo"]
             try:
-                text = get(f"{RAW}/{repo}/HEAD/README.md", True, 4000000)
+                text = reads.read(get, f"{RAW}/{repo}/HEAD/README.md", True, 4000000)
+                if text is None:
+                    break
                 for owner, name, _ in LINK.findall(text):
                     add(owner + "/" + name.rstrip(".").removesuffix(".git"), repo)
             except (OSError, ValueError) as e:
@@ -145,7 +183,9 @@ def seed(db, cfg, explicit, errors):
         for term in cfg["catalog"]["search"]:
             query = url.urlencode(dict(q=term + " is:public", sort="stars", per_page=100, page=page))
             try:
-                data = get(f"{API}/search/repositories?{query}")
+                data = reads.read(get, f"{API}/search/repositories?{query}")
+                if data is None:
+                    break
                 for item in data["items"]:
                     if item.get("private") is False:
                         add(item["full_name"], term)
@@ -321,11 +361,19 @@ def trending_queue(db, skills, cap):
     return [slug for slug, _ in pending[:cap]]
 
 
-def crawl(db, args, cfg):
+def pending_count(db):
+    return db.execute("""SELECT count(*) FROM skills s JOIN repos r USING(slug)
+        WHERE s.active AND r.error IS NULL AND s.error IS NULL AND s.evaluation IS NULL""").fetchone()[0]
+
+
+def crawl(db, args, cfg, reads=None):
     start, errors, issues = now(), [], {}
     settings = cfg["catalog"]
-    sources, page = seed(db, cfg, args.repo, errors) if not args.resume else ({}, None)
+    reads = reads or ReadBudget(settings)
+    sources, page = seed(db, cfg, args.repo, errors, reads) if not args.resume else ({}, None)
     budget = args.repos if args.repos is not None else settings["repositories_per_run"]
+    if not args.repo and args.repos is None and args.documents != 0 and pending_count(db) > 5000:
+        budget //= 10
     cap = 0 if args.repo or getattr(args, "skills_only", False) else budget // 10
     skills = skill_queue(db, args, sources, budget)
     queue = skills[:budget - cap]
@@ -338,13 +386,18 @@ def crawl(db, args, cfg):
 
         def read(slug):
             try:
-                return attempt(inventory, slug)
+                if optional:
+                    return attempt(reads.inventory, slug)
+                return reads.read(attempt, inventory, slug)
             except Exception as exc:
                 if not optional:
                     raise
                 return None, f"{type(exc).__name__}: {str(exc)[:140]}"
 
-        for slug, (result, error) in zip(batch, pool.map(read, batch)):
+        for slug, outcome in zip(batch, pool.map(read, batch)):
+            if outcome is None:
+                continue
+            result, error = outcome
             with db:
                 if error:
                     if optional:
@@ -363,16 +416,17 @@ def crawl(db, args, cfg):
     with ThreadPoolExecutor(max_workers=settings["workers"]) as pool:
         # Protect the main queue before optional requests can consume GitHub quota.
         inspect(queue)
-        if extra_scans(args):
-            optional_scan(issues, "trending", trending.collect, db, get, start)
-        if cap:
+        if extra_scans(args) and not reads.stopped():
+            optional_scan(issues, "trending", trending.collect, db, reads.get, start)
+        if cap and not reads.stopped():
             extra = optional_scan(issues, "trending_order", trending_queue, db, skills, cap) or []
             remaining = skills[len(queue) : budget - len(extra)]
             inspect(remaining)
             queue.extend(remaining)
-            inspect(extra, optional=True)
+            if not reads.stopped():
+                inspect(extra, optional=True)
         limit = args.documents if args.documents is not None else settings["documents_per_run"]
-        if limit:
+        if limit and not reads.stopped():
             scope = None
             if args.repo:
                 scope = json.dumps(
@@ -384,16 +438,21 @@ def crawl(db, args, cfg):
                         )
                     ]
                 )
-            evaluate_pending(db, cfg, pool, limit, counts, scope, issues)
-    if extra_scans(args) and not args.resume:
+            evaluate_pending(db, cfg, pool, limit, counts, scope, issues, reads)
+    if extra_scans(args) and not args.resume and not reads.stopped():
         optional_scan(issues, "papers", publications.collect, db, publications.DEFAULT_TOPIC, start)
+    reads.stopped()
     summary = dict(
-        counts, sources_failed=errors, discovered=len(sources), search_page=page, optional_errors=issues
+        counts, sources_failed=errors, discovered=len(sources), search_page=page, optional_errors=issues,
+        pending=pending_count(db), stop_reason=reads.reason,
     )
     with db:
         db.execute("INSERT INTO runs VALUES(?,?,?)", (start, now(), json.dumps(summary)))
     print(json.dumps(summary), flush=True)
-    if (
+    if reads.reason:
+        if not (skill_repos_inspected or counts["assessed"]):
+            raise RuntimeError(f"{reads.reason}. No core reads completed.")
+    elif (
         (queue and not skill_repos_inspected)
         or (errors and not sources)
         or (counts["document_errors"] and not counts["assessed"])
@@ -488,20 +547,38 @@ def read_doc(row, cfg):
     return checks(text, dict(json.loads(row["manifest"])), cfg)
 
 
-def evaluate_pending(db, cfg, pool, limit, counts, scope=None, issues=None):
+def original_path(path):
+    original = re.sub(r"(^|/)i18n/[^/]+/", r"\1", path, count=1)
+    return original if original != path else None
+
+
+def evaluate_pending(db, cfg, pool, limit, counts, scope=None, issues=None, reads=None):
+    reads = reads or ReadBudget(cfg["catalog"])
+    db.create_function("original_path", 1, original_path, deterministic=True)
     # Round robin across repositories. Give never-attempted documents priority over retries.
     rows = db.execute(
-        """SELECT * FROM (
-        SELECT s.*,row_number() OVER(PARTITION BY s.slug ORDER BY s.error IS NOT NULL,s.path) AS position
-        FROM skills s JOIN repos r ON s.slug=r.slug WHERE s.active AND r.error IS NULL AND (? IS NULL OR s.slug IN (SELECT value FROM json_each(?))) AND
-        (evaluation IS NULL OR json_extract(evaluation,'$.version') != ?))
-        ORDER BY error IS NOT NULL,position,slug LIMIT ?""",
+        """WITH candidates AS (
+        SELECT s.id,s.slug,s.path,s.error,EXISTS(
+            SELECT 1 FROM skills o WHERE o.active AND o.id=lower(s.slug)||'/'||original_path(s.path)
+        ) AS translated
+        FROM skills s JOIN repos r USING(slug) WHERE s.active AND r.error IS NULL
+        AND (? IS NULL OR s.slug IN (SELECT value FROM json_each(?)))
+        AND (evaluation IS NULL OR json_extract(evaluation,'$.version') != ?)),
+        ordered AS (SELECT *,row_number() OVER(
+            PARTITION BY translated,slug ORDER BY error IS NOT NULL,path) AS position FROM candidates)
+        SELECT s.* FROM ordered q JOIN skills s USING(id)
+        ORDER BY q.translated,q.error IS NOT NULL,q.position,q.slug LIMIT ?""",
         (scope, scope, VERSION, limit),
     ).fetchall()
     print("Reading", len(rows), "documents", flush=True)
     for batch in itertools.batched(rows, 48):
+        if reads.stopped():
+            break
         with db:
-            for row, (result, error) in zip(batch, pool.map(lambda r: attempt(read_doc, r, cfg), batch)):
+            for row, outcome in zip(batch, pool.map(lambda r: reads.read(attempt, read_doc, r, cfg), batch)):
+                if outcome is None:
+                    continue
+                result, error = outcome
                 if result and (issue := result.pop("detection", None)) and issues is not None:
                     issues.setdefault("workflow_detection", []).append([row["id"], issue])
                 data = json.dumps(result) if result else None
@@ -618,7 +695,10 @@ def snapshot(db):
            count(CASE WHEN attempted IS NULL THEN 1 END) AS queued FROM repos""").fetchone()
     )
     latest = db.execute("SELECT summary FROM runs ORDER BY started DESC LIMIT 1").fetchone()
-    summary["optional_errors"] = json.loads(latest[0]).get("optional_errors", {}) if latest else {}
+    last_run = json.loads(latest[0]) if latest else {}
+    summary["optional_errors"] = last_run.get("optional_errors", {})
+    summary["stop_reason"] = last_run.get("stop_reason")
+    summary["pending"] = pending_count(db)
     summary["last_search_issues"] = next(
         (
             json.loads(r[0])["sources_failed"]
@@ -971,7 +1051,7 @@ def main():
         db.close()
 
 
-def scan_repositories(db, resume):
+def scan_repositories(db, resume, reads):
     watchlist = [
         "stanford-oval/storm",
         "langchain-ai/langgraph",
@@ -996,7 +1076,7 @@ def scan_repositories(db, resume):
             documents=160,
             query=None if resume else "multi-agent scientific research",
         ),
-        sys.modules[__name__],
+        reads,
     )
 
 
@@ -1077,14 +1157,18 @@ def run_command(db, args, parser):
     elif args.command == "crawl":
         if min(args.repos or 0, args.documents or 0) < 0:
             parser.error("Negative limits are invalid")
-        run = crawl(db, args, yaml.safe_load((ROOT / "discovery.yaml").read_text()))
-        if extra_scans(args):
+        cfg = yaml.safe_load((ROOT / "discovery.yaml").read_text())
+        reads = ReadBudget(cfg["catalog"])
+        run = crawl(db, args, cfg, reads)
+        if extra_scans(args) and not reads.stopped():
             issues = {}
             indexed = argparse.Namespace(indexed=True, repo=None, query=None, documents=4000, repos=8)
-            optional_scan(issues, "workflows_indexed", workflows.scan, db, indexed, sys.modules[__name__])
-            optional_scan(issues, "workflows", scan_repositories, db, args.resume)
-            if issues:
+            optional_scan(issues, "workflows_indexed", workflows.scan, db, indexed, reads)
+            if not reads.stopped():
+                optional_scan(issues, "workflows", scan_repositories, db, args.resume, reads)
+            if issues or reads.reason:
                 start, summary = run
+                summary["stop_reason"] = reads.reason
                 summary["optional_errors"].update(issues)
                 with db:
                     db.execute(

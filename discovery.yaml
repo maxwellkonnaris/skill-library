@@ -170,7 +170,8 @@ limits:
 # Public catalog. The personal filters and issue quotas above never limit this index.
 catalog:
   repositories_per_run: 250
-  documents_per_run: 4000
+  documents_per_run: 20000
+  read_minutes: 70
   workers: 10
   search:
     - "topic:agent-skills"

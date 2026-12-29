@@ -81,7 +81,7 @@ async function start(){
  const {summary:s,skills,workflows,trending,kit,papers}=await new Response(stream).json();
  openExplorer(workflows,skills,s,trending,kit,papers);
  $("stats").replaceChildren();
- $("date").textContent="Snapshot · "+new Date(s.generated).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"});
+ $("date").textContent="Snapshot · "+new Date(s.generated).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"})+" · "+fmt(s.pending ?? 0)+" pending";
  for(const [n,label] of [[s.inspected,"Repositories inspected"],[s.paths,"Skill paths"],[s.assessed,"Instructions assessed"],[s.ranked_distinct,"Distinct ranked bundles"]]){
  const tile=el($("stats"),"div");el(tile,"b",fmt(n));el(tile,"span",label);}
  $("coverage").textContent=fmt(s.repositories)+" candidate repositories · "+fmt(s.queued)+" queued · "+fmt(s.repository_errors)+" repository errors · "+fmt(s.benchmarked)+" entries with benchmarks.";
