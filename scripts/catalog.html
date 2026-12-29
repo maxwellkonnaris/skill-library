@@ -66,8 +66,8 @@ function entry(r){
 async function start(){
  const encoded=atob($("data").textContent.trim());
  const stream=new Blob([Uint8Array.from(encoded,c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"));
- const {summary:s,skills,workflows}=await new Response(stream).json();
- openExplorer(workflows,skills,s);
+ const {summary:s,skills,workflows,trending}=await new Response(stream).json();
+ openExplorer(workflows,skills,s,trending);
  $("stats").replaceChildren();
  $("date").textContent="Snapshot · "+new Date(s.generated).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"});
  for(const [n,label] of [[s.inspected,"Repositories inspected"],[s.paths,"Skill paths"],[s.assessed,"Instructions assessed"],[s.ranked_distinct,"Distinct ranked bundles"]]){
@@ -88,6 +88,7 @@ async function start(){
   const cat=$("cat").value,status=$("status").value,copies=$("copies").checked;
   hits=skills.filter(r=>{
    if((status!=="all"&&status!==r.status)||(cat&&cat!==r.category)||(!copies&&r.representative&&r.representative!==r.id))return false;
+   if($("q").value.startsWith("repo:"))return r.repo.toLowerCase()===$("q").value.slice(5).trim().toLowerCase();
    const text=[r.name,r.description,r.id,r.category,r.license].join(" ").toLowerCase().replace(/[-_]+/g," ");
    return terms.every(t=>text.includes(t));});
   const phrase=terms.join(" ");

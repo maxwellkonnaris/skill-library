@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
+import trending
 import workflows
 
 from common import CODE_EXT, body_of, header_problems, parse_frontmatter, scan_text
@@ -53,6 +54,8 @@ def database(path):
     CREATE TABLE IF NOT EXISTS history (
         id TEXT, observed TEXT, revision TEXT, event TEXT, data TEXT, PRIMARY KEY(id, observed, event));
     CREATE TABLE IF NOT EXISTS runs(started TEXT PRIMARY KEY, finished TEXT, summary TEXT);
+    CREATE TABLE IF NOT EXISTS trends (
+        day TEXT, period TEXT, source TEXT, observed TEXT, items TEXT, PRIMARY KEY(day,period));
     CREATE TABLE IF NOT EXISTS trials(trial TEXT PRIMARY KEY, id TEXT, blob TEXT, data TEXT);
     CREATE TABLE IF NOT EXISTS workflow_files (
         repo TEXT COLLATE NOCASE, revision TEXT, path TEXT, version INTEGER, data TEXT, status TEXT,
@@ -67,12 +70,15 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def get(address, raw=False, limit=None):
-    if url.urlsplit(address).netloc not in (
-        "api.github.com",
-        "raw.githubusercontent.com",
-    ) or not address.startswith("https://"):
+    page = address in trending.PAGES.values()
+    if not page and (
+        url.urlsplit(address).netloc not in ("api.github.com", "raw.githubusercontent.com")
+        or not address.startswith("https://")
+    ):
         raise ValueError("unexpected source")
     headers = {"User-Agent": "skill-library-catalog", "Accept": "application/vnd.github+json"}
+    if page:
+        headers.update({"Accept": "text/html", "Accept-Language": "en"})
     token = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
     if token and address.startswith(API + "/"):
         headers["Authorization"] = "Bearer " + token
@@ -257,12 +263,24 @@ def attempt(fn, *args):
 def crawl(db, args, cfg):
     start, errors = now(), []
     settings = cfg["catalog"]
+    trending_order = {}
+    if (
+        not args.repo
+        and args.repos is None
+        and args.documents is None
+        and not getattr(args, "skills_only", False)
+    ):
+        trending.collect(db, get, start)
+        trending_order = trending.priority(db)
     sources, page = seed(db, cfg, args.repo, errors) if not args.resume else ({}, None)
     queue = [
         r["slug"]
         for r in sorted(
             db.execute("SELECT * FROM repos WHERE error IS NULL OR error NOT LIKE 'moved to %'"),
             key=lambda r: (
+                trending_order.get(r["slug"].lower(), len(trending_order))
+                if not r["attempted"]
+                else len(trending_order),
                 r["attempted"] or "",
                 "watchlist" not in json.loads(r["origins"]),
                 digest(r["slug"]),
@@ -550,7 +568,9 @@ def snapshot(db):
         benchmarked=sum(bool(r["benchmark"]) for r in rows),
     )
     profiles, summary["workflows"] = workflows.snapshot(db, rows)
-    return {"summary": summary, "skills": rows, "workflows": profiles}
+    trends = trending.snapshot(db, summary["generated"])
+    summary["trending"] = {m: v["coverage"] for m, v in trends.items()}
+    return {"summary": summary, "skills": rows, "workflows": profiles, "trending": trends}
 
 
 def search(data, query="", status="ranked", category="", copies=False, limit=20, offset=0):
@@ -616,7 +636,12 @@ def export(db, directory):
             ):
                 while block := source.read(1024 * 1024):
                     gz.write(block)
-    for name, obj in (("catalog", data), ("summary", data["summary"]), ("workflows", data["workflows"])):
+    for name, obj in (
+        ("catalog", data),
+        ("summary", data["summary"]),
+        ("workflows", data["workflows"]),
+        ("trending", data["trending"]),
+    ):
         (directory / f"{name}.json").write_text(
             json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf8"
         )
@@ -655,6 +680,8 @@ def serve(data, port):
                 q = dict(url.parse_qsl(parts.query, max_num_fields=12))
                 if parts.path == "/v1/summary":
                     result = data["summary"]
+                elif parts.path == "/v1/trending":
+                    result = data["trending"].get(q["month"], {}) if "month" in q else data["trending"]
                 elif parts.path == "/v1/workflows":
                     offset = max(0, int(q.pop("offset", 0)))
                     limit = max(1, min(int(q.pop("limit", 20)), 100))
@@ -769,6 +796,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=ROOT / "catalog-data/index.sqlite3")
     sub = parser.add_subparsers(dest="command", required=True)
+    trends = sub.add_parser("trending", help="Collect GitHub Trending and queue repositories for inspection")
+    trends.add_argument("--month", help="Calendar month to backfill (YYYY-MM, defaults to current UTC month)")
     scan = sub.add_parser("scan-workflows", help="Read public source files without executing them")
     scan.add_argument("--repo", action="append")
     scan.add_argument("--query", help="GitHub repository search, independent of SKILL.md")
@@ -786,7 +815,7 @@ def main():
     crawl_args.add_argument("--repos", type=int)
     crawl_args.add_argument("--documents", type=int)
     crawl_args.add_argument(
-        "--skills-only", action="store_true", help="Skip extra workflow discovery and backfill"
+        "--skills-only", action="store_true", help="Skip Trending collection and extra workflow scans"
     )
     query = sub.add_parser("search")
     query.add_argument("query", nargs="?", default="")
@@ -807,11 +836,18 @@ def main():
     bench.add_argument("--repeats", type=int, default=2)
     bench.add_argument("--seed", type=int, default=123)
     args = parser.parse_args()
-    if args.command not in ("crawl", "scan-workflows") and not args.db.is_file():
+    if args.command not in ("crawl", "scan-workflows", "trending") and not args.db.is_file():
         parser.error("No database. Run crawl first or provide --db.")
     args.db.parent.mkdir(parents=True, exist_ok=True)
     db = database(args.db)
-    if args.command == "crawl":
+    if args.command == "trending":
+        try:
+            report = trending.collect(db, get, now(), args.month)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if not report["coverage"]:
+            parser.error("No Trending observations for this month. Check source errors above.")
+    elif args.command == "crawl":
         if min(args.repos or 0, args.documents or 0) < 0:
             parser.error("Negative limits are invalid")
         crawl(db, args, yaml.safe_load((ROOT / "discovery.yaml").read_text()))
@@ -827,12 +863,21 @@ def main():
                 "openai/openai-agents-python",
                 "joshzyj/open-scholar-skill",
             ]
+            scanned = {r[0].lower() for r in db.execute("SELECT DISTINCT repo FROM workflow_files")}
+            inspected = {
+                r[0].lower()
+                for r in db.execute("SELECT slug FROM repos WHERE checked IS NOT NULL AND error IS NULL")
+            }
+            candidates = [
+                r for r in trending.priority(db) if r in inspected and r not in scanned and r not in watchlist
+            ]
+            watchlist.extend(candidates[:2])
             workflows.scan(
                 db,
                 argparse.Namespace(
                     indexed=False,
                     repo=watchlist,
-                    repos=8,
+                    repos=len(watchlist) + 4,
                     documents=160,
                     query=None if args.resume else "multi-agent scientific research",
                 ),

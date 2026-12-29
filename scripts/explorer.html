@@ -32,6 +32,7 @@
     border-color: #08785a;
   }
   #explore h1,
+  #trends h1,
   #team h1,
   #compare h1 {
     font-size: clamp(32px, 4vw, 44px);
@@ -66,6 +67,7 @@
     margin-top: 16px;
   }
   #toolbar label,
+  #trends label,
   #advanced label,
   #team label {
     display: grid;
@@ -75,6 +77,7 @@
     font-weight: 600;
   }
   #toolbar :is(input, select, button),
+  #trends :is(input, select),
   #advanced select,
   #team select {
     font-size: 14px;
@@ -82,6 +85,34 @@
     padding: 10px;
     height: 42px;
     color: #17352f;
+  }
+  #trends .filters {
+    grid-template-columns: 1fr 1.6fr 1.2fr 2fr;
+  }
+  #trendRows article {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 14px 18px;
+  }
+  #trendRows .score {
+    align-self: center;
+    font-size: 17px;
+  }
+  #trendRows .line {
+    margin: 0;
+    gap: 6px;
+  }
+  @media (max-width: 780px) {
+    #trends .filters {
+      grid-template-columns: 1fr 1.4fr;
+    }
+    #trendRows article {
+      grid-template-columns: 48px minmax(0, 1fr);
+      padding: 12px;
+    }
+    #trendRows .line {
+      grid-column: 2;
+    }
   }
   #advanced {
     grid-template-columns: repeat(3, 1fr);
@@ -443,9 +474,31 @@
 <nav id="nav" aria-label="Catalog views">
   <button data-tab="explore" aria-pressed="true">Workflows</button>
   <button data-tab="library">Skill index</button>
+  <button data-tab="trends">Trending</button>
   <button data-tab="team">Suggested teams</button>
   <button data-tab="compare" id="compareTab">Compare (0)</button>
 </nav>
+<div id="trends" hidden>
+  <h1>Trending on GitHub</h1>
+  <p>Explore all languages. See which repositories kept appearing and which made GitHub’s monthly list.</p>
+  <div class="filters" id="trendControls">
+    <label>Month (UTC)<select id="trendMonth"></select></label>
+    <label>Ranking<select id="trendList"></select></label>
+    <label
+      >Catalog matches<select id="trendMatch">
+        <option value="">All repositories</option>
+        <option value="skills">With skills</option>
+        <option value="workflows">With workflows</option>
+      </select></label
+    >
+    <label
+      >Search repositories<input type="search" id="trendQuery" placeholder="Owner or repository"
+    /></label>
+  </div>
+  <p id="trendCoverage"></p>
+  <div id="trendCount" class="line" aria-live="polite"></div>
+  <div id="trendRows" class="paper"></div>
+</div>
 <div id="explore">
   <h1>Explore agent workflows</h1>
   <p>See who does what, follow the handoffs and check the original instructions.</p>
@@ -499,7 +552,7 @@
   <div id="rolesPlan"></div>
 </div>
 <script>
-  function openExplorer(records, skills, stats) {
+  function openExplorer(records, skills, stats, trends = {}) {
     const selected = new Set(),
       filters = {},
       perPage = 9;
@@ -590,6 +643,129 @@
       window.scrollTo(0, 0);
     }
     for (const b of $("nav").children) b.onclick = () => tab(b.dataset.tab);
+    function openRepo(repo, kind) {
+      if (kind === "workflows") {
+        tab("explore");
+        for (const filter of Object.values(filters)) filter.value = "";
+        $("wq").value = "repo:" + repo;
+        refresh();
+      } else {
+        tab("library");
+        $("status").value = "all";
+        $("copies").checked = true;
+        $("cat").value = "";
+        $("q").value = "repo:" + repo;
+        $("q").dispatchEvent(new Event("input"));
+      }
+    }
+    const month = $("trendMonth"),
+      list = $("trendList"),
+      matches = new Map();
+    for (const [key, rows] of [
+      ["skills", skills],
+      ["workflows", records],
+    ]) {
+      for (const row of rows) {
+        const id = row.repo.toLowerCase();
+        if (!matches.has(id)) matches.set(id, { skills: 0, workflows: 0 });
+        matches.get(id)[key]++;
+      }
+    }
+    function showTrends() {
+      const batch = trends[month.value],
+        coverage = batch.coverage;
+      const [period, day] = list.value.split("/");
+      const snapshot = day && batch[period][day];
+      const entries = new Map();
+      for (const type of ["monthly", "daily"]) {
+        for (const [date, sample] of Object.entries(batch[type])) {
+          for (const row of sample.rows) {
+            const id = row.repo.toLowerCase();
+            if (!entries.has(id)) entries.set(id, { id, ...row, daily: [], monthly: [] });
+            entries.get(id)[type].push({ date, ...row, source: sample.source });
+          }
+        }
+      }
+      const query = $("trendQuery").value.toLowerCase().trim(),
+        kind = $("trendMatch").value;
+      const rows = snapshot
+        ? snapshot.rows.map((r) => ({ ...entries.get(r.repo.toLowerCase()), ...r }))
+        : [...entries.values()].sort((a, b) => b.daily.length - a.daily.length || a.id.localeCompare(b.id));
+      const hits = rows.filter((r) => r.id.includes(query) && (!kind || matches.get(r.id)?.[kind]));
+      const info = $("trendCoverage");
+      info.textContent =
+        coverage.days +
+        " of " +
+        coverage.expected +
+        " daily lists collected · " +
+        coverage.monthly_dates.length +
+        (coverage.monthly_dates.length === 1 ? " monthly snapshot. " : " monthly snapshots. ") +
+        (coverage.missing.length ? "Missing days include " + coverage.missing.join(", ") + ". " : "") +
+        (snapshot
+          ? "Ranked by GitHub on " + day + ". "
+          : "Sorted by days on the daily list. A zero means the repo appeared only in a monthly snapshot.");
+      if (snapshot)
+        link(info, snapshot.source.includes("/blob/") ? "Archived list ↗" : "Live list ↗", snapshot.source);
+      $("trendCount").textContent =
+        fmt(hits.length) +
+        " of " +
+        fmt(rows.length) +
+        " repositories · Catalog matches reflect partial scans. Popularity does not establish quality.";
+      const box = $("trendRows");
+      box.replaceChildren();
+      if (!hits.length) el(box, "section", "No matching repositories. Try a different ranking or filter.");
+      for (const r of hits) {
+        const card = el(box, "article");
+        const badge = el(card, "div", snapshot ? "#" + r.rank : r.daily.length, "score");
+        el(badge, "small", snapshot ? "rank" : r.daily.length === 1 ? "day" : "days");
+        const main = el(card, "div");
+        link(el(main, "strong"), r.repo + " ↗", "https://github.com/" + r.repo, "repoLink");
+        const notes = [];
+        if (snapshot && r.stars != null)
+          notes.push(fmt(r.stars) + " stars " + (period === "monthly" ? "this month" : "today"));
+        if (r.daily.length) notes.push("Best daily rank #" + Math.min(...r.daily.map((d) => d.rank)));
+        if (r.monthly.length) notes.push("Monthly #" + r.monthly[0].rank + " on " + r.monthly[0].date);
+        el(main, "div", notes.join(" · "), "meta");
+        const history = el(main, "details");
+        el(history, "summary", "Dates and sources");
+        for (const type of ["monthly", "daily"]) {
+          for (const d of r[type]) {
+            const source = d.source.includes("/blob/") ? "archive" : "live page";
+            link(el(history, "div"), d.date + " · " + type + " #" + d.rank + " · " + source + " ↗", d.source);
+          }
+        }
+        const buttons = el(card, "div", "", "line");
+        for (const [kind, n] of Object.entries(matches.get(r.id) || {})) {
+          if (n)
+            button(buttons, fmt(n) + " " + (n === 1 ? kind.slice(0, -1) : kind), () =>
+              openRepo(r.repo, kind),
+            );
+        }
+        const status = batch.inspection[r.id];
+        if (status !== "inspected")
+          el(buttons, "small", status === "queued" ? "Inspection queued" : "Tree unavailable");
+        else if (!buttons.children.length) el(buttons, "small", "No catalog matches");
+      }
+    }
+    function changeMonth() {
+      list.replaceChildren(new Option("Whole month", "all"));
+      for (const type of ["monthly", "daily"]) {
+        for (const day of Object.keys(trends[month.value][type])) {
+          list.add(new Option((type === "monthly" ? "Monthly" : "Daily") + " · " + day, type + "/" + day));
+        }
+      }
+      showTrends();
+    }
+    for (const key of Object.keys(trends).sort().reverse()) month.add(new Option(key, key));
+    if (month.value) {
+      month.onchange = changeMonth;
+      list.onchange = $("trendMatch").onchange = $("trendQuery").oninput = showTrends;
+      changeMonth();
+    } else {
+      $("trendControls").hidden = true;
+      $("trendCoverage").textContent =
+        "No Trending lists in this snapshot. Run the trending command and export again.";
+    }
     const s = stats.workflows;
     $("coverageText").textContent =
       fmt(s.guides) +
@@ -648,11 +824,14 @@
     function refresh() {
       updateFilterLabel();
       const terms = queryTerms($("wq").value);
+      const repo = $("wq").value.startsWith("repo:") ? $("wq").value.slice(5).trim().toLowerCase() : "";
       hits = records.filter(
         (r) =>
-          terms.every((t) =>
-            t === "multiagent" ? r.keywords.includes("multi-agent") : searchText.get(r).includes(t),
-          ) && groups.every((k) => !filters[k].value || labels(r, k).includes(filters[k].value)),
+          (repo
+            ? r.repo.toLowerCase() === repo
+            : terms.every((t) =>
+                t === "multiagent" ? r.keywords.includes("multi-agent") : searchText.get(r).includes(t),
+              )) && groups.every((k) => !filters[k].value || labels(r, k).includes(filters[k].value)),
       );
       start = 0;
       active = hits[0];

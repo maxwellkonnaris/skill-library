@@ -34,6 +34,23 @@ The export includes `workflows.json`, counts under `summary.workflows`, and the 
 
 For an offline smoke test, run `python -m unittest discover -s tests`. It should finish with `OK`. The guide and scanner tests cover role and dependency extraction, misleading text, notebook outputs, scan budgets, pinned sources, public repository selection and incremental reads.
 
+## GitHub Trending
+
+Open **Trending** in the exported catalog to browse repositories across all languages. **Whole month** combines every saved list for the selected UTC calendar month, counting each repository once per daily list. Choose a dated ranking to see the original order. The monthly rankings come directly from [GitHub’s This month page](https://github.com/trending?since=monthly). A repository can appear there without appearing in any saved daily list. Trending status never increases a skill’s review score.
+
+Regular `crawl` and `crawl --resume` runs save the first successful monthly and daily snapshots of the UTC day. Missing daily lists are recovered from a [third-party archive](https://github.com/antonkomarev/github-trending-archive) pinned to a commit. A regular crawl also fills gaps in the preceding month if it already has observations. Historical daily lists contain ranks only. They cannot reconstruct past monthly rankings, star gains or intraday changes. Check the missing dates and source links for coverage.
+
+```sh
+python scripts/catalog.py trending
+python scripts/catalog.py trending --month 2026-11
+python scripts/catalog.py crawl --resume
+python scripts/catalog.py export catalog-data/trending-snapshot
+```
+
+The first two commands collect lists and queue repositories. The third inspects queued repositories within the normal budgets, prioritizing new Trending entries. Up to two inspected Trending repositories also join the workflow scan per run. Explicit crawl limits, `--repo` and `--skills-only` skip collection. The manual catalog Action has no schedule. Reuse the database to retain earlier monthly snapshots.
+
+The export includes `trending.json` and per-month coverage under `summary.trending`. The local API serves `/v1/trending` and `/v1/trending?month=2026-11`. Skill counts include pending paths. Workflow matches depend on which files have been read. A full set of daily lists does not imply that every repository or file was readable.
+
 ## Previous catalog release
 
 **[Download the searchable catalog](https://github.com/maxwellkonnaris/skill-library/releases/download/catalog-20261222-1/Skill-Catalog.html)** · [Snapshot and data files](https://github.com/maxwellkonnaris/skill-library/releases/tag/catalog-20261222-1) · [All releases](https://github.com/maxwellkonnaris/skill-library/releases)
