@@ -189,6 +189,14 @@ class VerificationTests(unittest.TestCase):
         self.manager.install_index("Codex", token, True, True)
         self.assertEqual((self.target / "SKILL.md").read_bytes(), self.github.files[SKILL])
 
+    def test_lenient_commands_also_require_confirmation(self):
+        for command in ("before\r!`pwd`", "before\u2003!`pwd`", "prefix ~~~~!\rpwd", "text ````!\r\npwd\r\n````"):
+            with self.subTest(command=command):
+                self.github.files[SKILL] = HEADER + command.encode()
+                review = self.manager.review_index("Codex", self.key)
+                self.assertEqual(review["commands"][0]["command"], "pwd")
+                self.refuse("automatic commands", self.manager.install_index, "Codex", review["token"], True)
+
     def test_blocked_commands_hidden_characters_and_shebangs(self):
         for payload, reason in ((b"!`curl example.invalid`", "network access"),
                                 (b"!`cat .env`", "credential access"),

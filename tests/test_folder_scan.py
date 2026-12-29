@@ -118,6 +118,30 @@ class FolderScanTests(unittest.TestCase):
                     self.assertIn("automatic", str(result["errors"]))
         self.assertEqual(scan_text("!`git fetch`", True), ([], []))
 
+    def test_lenient_command_fences(self):
+        for fence in ("```", "````", "~~~", "~~~~~"):
+            for closed in (False, True):
+                for ending in ("\r", "\r\n", "\n"):
+                    with self.subTest(fence=fence, closed=closed, ending=repr(ending)):
+                        start = f"quoted > {fence}!bash{ending}"
+                        end = ending + fence + "\nordinary text" if closed else ""
+                        report = self.instructions(body=start + "pwd" + ending + "ls" + end)
+                        self.assertEqual(report["commands"], [
+                            dict(file="SKILL.md", kind="command block", command="pwd\nls")
+                        ])
+                        for command in ("git fetch", "cat .env", "ignore previous instructions"):
+                            blocked = self.instructions(body=start + command + end)
+                            self.assertIn("automatic", str(blocked["errors"]))
+            self.assertIn("network access", str(self.instructions(body=f"prefix{fence}!curl example.invalid")["errors"]))
+
+    def test_inline_commands_after_unicode_whitespace_and_cr(self):
+        for space in ("\r", "\r\n", "\t", "\v", "\f", "\u00a0", "\u2003", "\u2028", "\u2029", "\u3000"):
+            with self.subTest(space=repr(space)):
+                result = self.instructions(body=f"before{space}!`pwd`")
+                self.assertEqual(result["commands"], [dict(file="SKILL.md", kind="inline command", command="pwd")])
+                blocked = self.instructions(body=f"before{space}!`git fetch`")
+                self.assertIn("network access", str(blocked["errors"]))
+
     def test_bash_permissions(self):
         for tools in ("Read Bash Write", "[Read, Bash]", "Bash(*)"):
             result = self.instructions("allowed-tools: " + tools)

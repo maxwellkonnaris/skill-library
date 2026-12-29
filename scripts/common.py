@@ -167,13 +167,26 @@ def inspect_instructions(text, rel, result):
         for command in hook_commands(header.get("hooks", meta["hooks"]), set()):
             add("hook", command)
     body = body_of(text)
-    for match in re.finditer(r"(?m)(?:^|[ \t])!`([^`\r\n]+)`", body):
+    for match in re.finditer(r"(?<!\S)!`([^`\n]+)`", body):
         add("inline command", match[1])
-    for match in re.finditer(r"(?ms)^[ \t]*`{3}!([^\n]*)\n(.*?)(?:^[ \t]*`{3}[ \t]*$|\Z)", body):
-        label, command = match.groups()
-        if label.strip() not in ("", "bash", "sh", "shell", "zsh", "powershell"):
-            command = label + "\n" + command
-        add("command block", command.removesuffix("\n"))
+    # Accept permissive assistants' mid-line and unterminated fences as well.
+    def block(source):
+        label, newline, rest = source.partition("\n")
+        if newline and label.strip() in ("", "bash", "sh", "shell", "zsh", "powershell"):
+            source = rest
+        add("command block", source.removesuffix("\n"))
+
+    fence = None
+    for marker in re.finditer(r"(`{3,}|~{3,})(!?)", body):
+        if marker[2]:
+            if fence:
+                block(body[start:marker.start()])
+            fence, start = marker[1], marker.end()
+        elif fence and marker[1].startswith(fence):
+            block(body[start:marker.start()])
+            fence = None
+    if fence:
+        block(body[start:])
 
 
 def folder_text(path):
@@ -188,7 +201,8 @@ def folder_text(path):
             return None
         else:
             encoding = "utf-8"
-        return (start + fh.read()).decode(encoding, errors="replace")
+        text = (start + fh.read()).decode(encoding, errors="replace")
+        return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def check_folder(folder):
@@ -235,7 +249,7 @@ def check_folder(folder):
                 found_warns.add(f"{rel} contains zero-width characters, removed for scanning")
                 content = ZERO_WIDTH.sub("", content)
             if fname == "SKILL.md":
-                inspect_instructions(content.replace("\r\n", "\n"), rel, result)
+                inspect_instructions(content, rel, result)
             ext = Path(fname).suffix.lower()
             is_code = ext in CODE_EXT or content.startswith("#!")
             blocks, warns = scan_text(content, is_code, extra_blocks=FOLDER_BLOCKS)
