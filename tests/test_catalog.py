@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -62,7 +63,10 @@ class CatalogTests(unittest.TestCase):
         self.scan(repo="three/other", files=[("different", "b")])
         s = c.snapshot(self.db)
         self.assertEqual(s["summary"]["paths"], 47)
-        self.assertEqual(c.search(s, "guide frontend")["total"], 2)
+        grouped = c.search(s, "guide frontend")
+        self.assertEqual(grouped["total"], 1)
+        self.assertEqual(len(grouped["skills"][0]["versions"]), 1)
+        self.assertNotIn("versions", s["skills"][0])
         self.assertEqual(c.search(s, "guide", copies=True)["total"], 47)
         self.assertEqual(c.search(s)["skills"][0]["shared_body"], 47)
         self.assertEqual(c.search(s)["skills"][0]["copies"], 46)
@@ -71,6 +75,57 @@ class CatalogTests(unittest.TestCase):
         self.scan(TEXT.replace("frontend", "frontend code review"))
         self.scan(TEXT.replace("guide", "code-review"), repo="two/other")
         self.assertEqual(c.search(c.snapshot(self.db), "code review")["skills"][0]["name"], "code-review")
+
+    def test_publisher_precedes_mentions_and_can_find_nonrepresentative_copies(self):
+        publishers = json.loads((ROOT / "tests/search_cases.json").read_text())["publishers"]
+        self.scan(TEXT.replace("guide", "brainstorming"), repo="other/clinical-trial")
+        for query, repo in publishers.items():
+            self.scan(TEXT.replace("guide", "brainstorming"), repo=repo, fork=True)
+        self.scan(TEXT.replace("frontend", " ".join(publishers)), repo="other/mentions")
+        data = c.snapshot(self.db)
+        for query, repo in publishers.items():
+            with self.subTest(query=query):
+                result = c.search(data, query.upper())["skills"]
+                self.assertEqual(result[0]["repo"], repo)
+                self.assertEqual(result[0]["name"], "brainstorming")
+                self.assertNotEqual(result[0]["representative"], result[0]["id"])
+        self.assertEqual(c.search(data, "clinical trial")["total"], 0)
+        self.assertEqual(c.search(data, "brainstorm"), c.search(data, "brainstorming"))
+        self.assertEqual(c.search(data, "brainstorm")["total"], 1)
+
+    def test_shared_search_cases(self):
+        fixture = json.loads((ROOT / "tests/search_cases.json").read_text(encoding="utf8"))
+        data = {"skills": [dict(r, id=str(i), status="ranked") for i, r in enumerate(fixture["rows"])]}
+        for case in fixture["cases"]:
+            with self.subTest(query=case["query"]):
+                hits = c.search(data, case["query"], limit=5)["skills"]
+                names = [r["name"] for r in hits]
+                self.assertTrue(any(re.search(case["expected"], name) for name in names), names)
+        self.assertEqual(c.search(data, "zqxvflorb")["total"], 0)
+        self.assertEqual(c.search(data, "citations"), c.search(data, "citation"))
+        exact = c.search(data, "power-analysis", limit=1)["skills"][0]
+        self.assertEqual(exact["name"], "power-analysis")
+        self.assertIn("statistical", exact["description"].lower())
+        self.assertIn("FPGA", exact["versions"][0]["description"])
+
+    def test_rank_before_grouping_and_pagination(self):
+        def row(name, score, category="x"):
+            return dict(
+                name=name,
+                description="poster",
+                id=str(score),
+                status="ranked",
+                score=score,
+                category=category,
+            )
+
+        data = {"skills": [row("a", 99), row("poster", 1), row("b", 80), row("a", 100, "y")]}
+        self.assertEqual(c.search(data, "poster", limit=1)["skills"][0]["name"], "poster")
+        page = c.search(data, "poster", limit=1, offset=1)
+        self.assertEqual(page["total"], 3)
+        self.assertEqual(page["skills"][0]["score"], 100)
+        self.assertEqual(page["skills"][0]["versions"][0]["score"], 99)
+        self.assertNotIn("versions", c.search(data, "poster", category="x")["skills"][1])
 
     def test_flags_and_licensing(self):
         for text, meta, status in [

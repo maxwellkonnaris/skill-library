@@ -23,6 +23,7 @@ from pathlib import Path
 import yaml
 import bundles
 import publications
+import ranking
 import research
 import trending
 import workflows
@@ -588,38 +589,38 @@ def snapshot(db):
 
 
 def search(data, query="", status="ranked", category="", copies=False, limit=20, offset=0):
-    terms = re.sub("[-_]+", " ", query.lower()).split()
-    phrase = " ".join(terms)
-
-    def priority(r):
-        name = re.sub("[-_]+", " ", r["name"].lower())
-        if name == phrase:
-            return 0
-        if phrase in name:
-            return 1
-        if all(t in name for t in terms):
-            return 2
-        if phrase in r["description"].lower():
-            return 3
-        if phrase in r["category"].lower():
-            return 4
-        return 5
-
-    def match(r):
-        if status != "all" and r["status"] != status:
-            return False
-        if category and r["category"] != category:
-            return False
-        if not copies and r.get("representative", r["id"]) != r["id"]:
-            return False
-        text = " ".join(r[k] for k in ("name", "description", "id", "category", "license")).lower()
-        text = re.sub("[-_]+", " ", text)
-        return all(t in text for t in terms)
-
-    hits = [r for r in data["skills"] if match(r)]
-    if terms:
-        hits.sort(key=priority)
+    publisher = query.strip().lower()
+    direct, eligible = {}, []
+    for r in data["skills"]:
+        if (status != "all" and r["status"] != status) or (category and r["category"] != category):
+            continue
+        key = r["id"] if copies else r.get("representative", r["id"])
+        repo = r.get("repo", "").lower()
+        # Check the publisher before collapsing copies across unrelated repositories.
+        if publisher and publisher in (repo, repo.partition("/")[0]):
+            direct.setdefault(key, r)
+        if key == r["id"]:
+            eligible.append(r)
+    hits = list(direct.values()) + [r for r in ranking.rank(eligible, query) if r["id"] not in direct]
+    if not copies:
+        groups = {}
+        for row in hits:
+            key = row["name"].lower()
+            if key in groups:
+                groups[key].setdefault("versions", []).append(row)
+            else:
+                groups[key] = row.copy()
+        hits = list(groups.values())
     return dict(total=len(hits), offset=offset, skills=hits[offset : offset + limit])
+
+
+def catalog_page(bundle):
+    def read(name):
+        return Path(__file__).with_name(name).read_text(encoding="utf8")
+
+    page = read("catalog.html").replace("/* RANKING */", read("ranking.mjs"))
+    page = page.replace("<!-- EXPLORER -->", read("explorer.html")).replace("<!-- STUDIO -->", read("studio.html"))
+    return page.replace("__SEARCH_TERMS__", read("search_terms.json")).replace("__GZIP__", bundle)
 
 
 def cell(value):
@@ -679,11 +680,7 @@ def export(db, directory):
             mtime=0,
         )
     ).decode()
-    page = Path(__file__).with_name("catalog.html").read_text(encoding="utf8")
-    explorer = Path(__file__).with_name("explorer.html").read_text(encoding="utf8")
-    page = page.replace("<!-- EXPLORER -->", explorer)
-    page = page.replace("<!-- STUDIO -->", Path(__file__).with_name("studio.html").read_text(encoding="utf8"))
-    (directory / "Skill-Catalog.html").write_text(page.replace("__GZIP__", bundle), encoding="utf8")
+    (directory / "Skill-Catalog.html").write_text(catalog_page(bundle), encoding="utf8")
     with (directory / "SHA256SUMS").open("x") as file:
         for path in sorted(directory.iterdir()):
             if path.name != "SHA256SUMS":

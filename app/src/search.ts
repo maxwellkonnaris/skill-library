@@ -1,3 +1,6 @@
+import { createRanker } from "../../scripts/ranking.mjs";
+import rules from "../../scripts/search_terms.json" with { type: "json" };
+
 export type Skill = {
   id: string;
   name: string;
@@ -15,6 +18,7 @@ export type Skill = {
   candidate?: boolean;
   stars?: number;
   fit?: number;
+  score?: number;
   lines?: number;
   pushed?: string;
   commit?: string;
@@ -42,48 +46,7 @@ export type Profile = {
   repos: string[];
   ready: boolean;
 };
-const stop = new Set(
-  "an a I the in on write us for how why many what whose do i with me my of need help to please are want should is am we can could use at and you would like this that from about"
-    .toLowerCase()
-    .split(" "),
-);
-const norm = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-const synonyms: Record<string, string> = {
-  experiments: "experiment",
-  manuscripts: "manuscript",
-  citing: "citations",
-  participants: "participant",
-  papers: "paper",
-  bugs: "bug",
-  studies: "study",
-  reviewing: "review",
-  reviewers: "reviewer",
-  analyzing: "analyze",
-  analyse: "analyze",
-  references: "reference",
-  tests: "test",
-  sizes: "size",
-  replicates: "replicate",
-  subjects: "subject",
-  samples: "sample",
-  designing: "design",
-  planning: "plan",
-  analysing: "analyze",
-};
-function words(text: string) {
-  return [
-    ...new Set(
-      norm(text)
-        .split(" ")
-        .filter((w) => w && !stop.has(w))
-        .map((w) => synonyms[w] || w),
-    ),
-  ];
-}
+const { rank, words } = createRanker(rules);
 export const topics: Record<string, string[]> = {
   Research: [
     "Literature and citations",
@@ -117,54 +80,6 @@ export const notes: Record<string, string> = {
   "skill-finder":
     "Recommends skills from a bundled snapshot. It cannot inspect your installed folders.",
 };
-export function score(s: Skill, q: string, p: Profile, installed: string[]) {
-  const query = words(q),
-    tags = words(s.tags + " " + s.name + " " + s.title),
-    other = words(s.desc + " " + s.cat);
-  const hit = query.filter((w) => tags.includes(w) || other.includes(w));
-  let match = hit.reduce((sum, w) => sum + (tags.includes(w) ? 5 : 1), 0);
-  if (query.length && query.every((w) => tags.includes(w))) match += 12;
-  if (
-    q.trim() &&
-    (q.trim().toLowerCase() === s.name || norm(s.title) === norm(q))
-  )
-    match += 50;
-  if (query.length > 1 && norm(s.tags).includes(query.join(" "))) match += 6;
-  if (
-    query.length >= 2 &&
-    hit.length === 1 &&
-    [
-      "design",
-      "review",
-      "research",
-      "study",
-      "data",
-      "plan",
-      "test",
-      "paper",
-    ].includes(hit[0])
-  )
-    match = 0;
-  const interests = p.interests.filter((t) => topics[t]?.includes(s.cat));
-  const custom = words(p.topics).filter(
-    (w) => tags.includes(w) || other.includes(w),
-  );
-  const known = installed.includes(s.name);
-  const votes = p.ratings[s.id] || 0;
-  const preference =
-    interests.length * 3 +
-    custom.length * 4 +
-    votes * 6 +
-    (p.favorites.includes(s.id) ? 2 : 0);
-  const why = [
-    ...hit,
-    ...custom,
-    ...interests,
-    ...(votes > 0 ? ["Rated useful"] : []),
-    ...(p.favorites.includes(s.id) ? ["Saved"] : []),
-  ];
-  return { s, match, preference, known, why: [...new Set(why)] };
-}
 export function ranked(
   rows: Skill[],
   q: string,
@@ -172,16 +87,57 @@ export function ranked(
   installed: string[],
   personal = false,
 ) {
-  return rows
-    .map((s) => score(s, q, p, installed))
+  const customTopics = words(p.topics);
+  const documents = rows
     .filter(
-      (x) =>
-        (!q.trim() || x.match > 0) &&
-        (!personal || (!x.known && p.ratings[x.s.id] !== -1)),
+      (s) =>
+        !personal || (!installed.includes(s.name) && p.ratings[s.id] !== -1),
     )
+    .map((s) => ({
+      s,
+      name: s.name,
+      score: s.score,
+      description: [s.desc, s.title, s.tags, s.cat].filter(Boolean).join(" "),
+    }));
+  return rank(documents, q)
+    .map(({ row, match, hit, exact }) => {
+      const s: Skill = row.s;
+      const interests = p.interests.filter((t) => topics[t]?.includes(s.cat));
+      const tags = words(
+        s.tags + " " + s.name + " " + s.title + " " + s.desc + " " + s.cat,
+      );
+      const custom = customTopics.filter((w) => tags.includes(w));
+      const votes = Math.sign(p.ratings[s.id] || 0);
+      const favorite = p.favorites.includes(s.id);
+      // Scale only existing matches. Even a saved, up-rated skill gets at most 40%.
+      const relevance = match * (1 + 0.25 * votes + (favorite ? 0.15 : 0));
+      const preference =
+        interests.length * 3 +
+        custom.length * 4 +
+        votes * 6 +
+        (favorite ? 2 : 0);
+      const why = [
+        ...hit,
+        ...custom,
+        ...interests,
+        ...(votes > 0 ? ["Rated useful"] : []),
+        ...(favorite ? ["Saved"] : []),
+      ];
+      return {
+        s,
+        match,
+        relevance,
+        exact,
+        preference,
+        known: installed.includes(s.name),
+        why: [...new Set(why)],
+      };
+    })
     .sort(
       (a, b) =>
-        b.match - a.match ||
+        Number(b.exact) - Number(a.exact) ||
+        b.relevance - a.relevance ||
+        (b.s.score ?? 0) - (a.s.score ?? 0) ||
         b.preference - a.preference ||
         Number(!!a.s.candidate) - Number(!!b.s.candidate),
     );
