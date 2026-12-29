@@ -17,6 +17,7 @@ export type Skill = {
   flags: string[];
   candidate?: boolean;
   indexed?: boolean;
+  shortlistIndexId?: string;
   path?: string;
   newerRevision?: { link: string; pushed: string };
   stars?: number;
@@ -33,13 +34,21 @@ export type Skill = {
 };
 export function reconcileSources(packages: Skill[], index: Skill[]) {
   const source = (s: Skill) => s.repo.toLowerCase() + "/" + s.path;
-  const reviewed = new Map(
-    packages.filter((s) => !s.candidate && s.path).map((s) => [source(s), s]),
-  );
+  const localSources = new Map<string, Skill>();
+  for (const s of packages) {
+    if (!s.path) continue;
+    // Shortlist paths identify folders, reviewed paths identify files.
+    const key = source(s) + (s.candidate ? "/SKILL.md" : "");
+    if (!s.candidate || !localSources.has(key)) localSources.set(key, s);
+  }
   const updates = new Map<Skill, Skill>();
   const indexed = index.filter((s) => {
-    const local = reviewed.get(source(s));
+    const local = localSources.get(source(s));
     if (!local) return true;
+    if (local.candidate) {
+      updates.set(local, { ...local, shortlistIndexId: s.id });
+      return true;
+    }
     // Push dates describe the repository. The skill files may be identical.
     if (
       local.commit &&
@@ -213,9 +222,14 @@ export function ranked(
         Number(!!a.s.candidate) - Number(!!b.s.candidate),
     );
   // Group after filtering and ranking so the strongest matching source stays visible.
+  // Keep the pinned result when only its text matches or the Index tab is active.
+  const picks = new Set(
+    sorted.flatMap(({ s }) => (s.shortlistIndexId ? [s.shortlistIndexId] : [])),
+  );
   const byName = new Map<string, (typeof sorted)[number]>();
   const results = sorted.filter((hit) => {
-    if (!hit.s.indexed) return true;
+    if (hit.s.indexed && picks.has(hit.s.id)) return false;
+    if (!hit.s.indexed && !hit.s.shortlistIndexId) return true;
     const name = hit.s.name.toLowerCase();
     const first = byName.get(name);
     if (!first) {
