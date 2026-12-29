@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useMemo } from "react";
+import { useDeferredValue, useEffect, useState, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Compass,
@@ -39,6 +39,7 @@ import {
   Menu,
 } from "lucide-react";
 import {
+  prepareIndex,
   ranked,
   topics,
   related,
@@ -52,6 +53,7 @@ import {
   desktop,
   api,
   data,
+  indexed,
   sets,
   download,
   load,
@@ -92,7 +94,7 @@ const cats: Record<string, number> = {
   "Biological interpretation": 6,
 };
 function Emblem({ s }: { s: Skill }) {
-  const i = cats[s.cat] ?? 7;
+  const i = Object.hasOwn(cats, s.cat) ? cats[s.cat] : 7;
   const Icon = art[i];
   return (
     <span className={"emblem c" + i}>
@@ -276,37 +278,64 @@ function App({ initial }: { initial: Profile }) {
   }
   const canInstall = desktop && !!targets[p.agent];
   const inventory = inv?.agent === p.agent ? inv : undefined;
-  const installed = inventory?.items.map((i) => i.name) || [];
-  const all = [...data.rows, ...p.live];
-  const categories = [...new Set(all.map((r) => r.cat))];
-  const order = [
-    "statistical-power",
-    "literature-review",
-    "peer-review",
-    "critical-code-reviewer",
-    "citation-management",
-    "hypothesis-generation",
-  ];
-  const rows = all
-    .slice()
-    .sort(
-      (a, b) =>
-        (order.indexOf(a.id) < 0 ? 100 : order.indexOf(a.id)) -
-        (order.indexOf(b.id) < 0 ? 100 : order.indexOf(b.id)),
-    );
-  const released = rows.filter((s) => !s.candidate);
+  const installed = useMemo(
+    () => inventory?.items.map((i) => i.name) || [],
+    [inventory],
+  );
+  const all = useMemo(() => [...data.rows, ...p.live], [p.live]);
+  const rows = useMemo(() => {
+    const order = [
+      "statistical-power",
+      "literature-review",
+      "peer-review",
+      "critical-code-reviewer",
+      "citation-management",
+      "hypothesis-generation",
+    ];
+    const priority = (s: Skill) =>
+      order.includes(s.id) ? order.indexOf(s.id) : 100;
+    return [...all].sort((a, b) => priority(a) - priority(b)).concat(indexed);
+  }, [all]);
+  const categories = useMemo(
+    () => [...new Set(rows.map((r) => r.cat))],
+    [rows],
+  );
+  const released = useMemo(() => rows.filter((s) => !s.candidate), [rows]);
   const get = (key: string) => released.find((s) => s.name === key)!;
-  const saved = rows.filter((s) => p.favorites.includes(s.id));
-  const planned = ranked(rows, q, p, installed, page === 1).filter(
-    (x) => !cat || x.s.cat === cat,
-  );
-  const filtered = planned.filter(
-    ({ s }) =>
-      tab === "All" ||
-      (tab === "Released" && !s.candidate) ||
-      (tab === "Candidates" && s.candidate) ||
-      (tab === "Saved" && p.favorites.includes(s.id)),
-  );
+  const saved = useMemo(() => {
+    const ids = new Set(p.favorites);
+    return rows.filter((s) => ids.has(s.id));
+  }, [rows, p.favorites]);
+  const query = useDeferredValue(q);
+  const filtered = useMemo(() => {
+    if (page > 1) return [];
+    const source =
+      tab === "Reviewed"
+        ? released
+        : tab === "Index"
+          ? indexed
+          : tab === "Candidates"
+            ? all.filter((s) => s.candidate)
+            : tab === "Saved"
+              ? saved
+              : rows;
+    return ranked(
+      cat ? source.filter((s) => s.cat === cat) : source,
+      query,
+      p,
+      installed,
+      page === 1,
+    );
+  }, [rows, all, released, saved, query, p, installed, cat, tab, page]);
+  const [resultPage, setResultPage] = useState(0);
+  const pageSize = 30;
+  const pageCount = Math.ceil(filtered.length / pageSize);
+  const current = Math.max(0, Math.min(resultPage, pageCount - 1));
+  useEffect(() => setResultPage(0), [query, cat, tab, page]);
+  function changePage(next: number) {
+    setResultPage(next);
+    document.getElementById("results")?.scrollIntoView();
+  }
   function bookmark(s: Skill) {
     const has = p.favorites.includes(s.id);
     save({
@@ -388,6 +417,13 @@ function App({ initial }: { initial: Profile }) {
     setTrial("");
     toast("Paired result saved locally");
   }
+  function label(s: Skill) {
+    return s.indexed
+      ? "From the index, not reviewed"
+      : s.candidate
+        ? "Candidate"
+        : "Reviewed";
+  }
   function result(s: Skill, why: string[] = []) {
     const isSaved = p.favorites.includes(s.id);
     const status = inventory?.items.find((i) => i.name === s.name)?.status;
@@ -398,7 +434,9 @@ function App({ initial }: { initial: Profile }) {
           <span className="category">{s.cat}</span>
           <button
             className="icon end"
-            aria-label={(isSaved ? "Unsave " : "Save ") + s.name}
+            aria-label={
+              (isSaved ? "Unsave " : "Save ") + (s.indexed ? s.id : s.name)
+            }
             aria-pressed={isSaved}
             onClick={() => bookmark(s)}
           >
@@ -410,15 +448,16 @@ function App({ initial }: { initial: Profile }) {
             {s.title}
           </button>
         </h3>
-        <p>{s.desc}</p>
+        <p className={s.indexed ? "excerpt" : undefined}>{s.desc}</p>
         {!!why.length && (
           <small className="matches">
             Matches {why.slice(0, 4).join(" · ")}
           </small>
         )}
-        <div className="line base">
+        <div className={s.indexed ? "line base indexed" : "line base"}>
           <span className={"badge " + (s.candidate ? "amber" : "")}>
-            {s.candidate ? "Candidate" : status || "Released"}
+            {label(s)}
+            {!s.candidate && status ? " · " + status : ""}
           </span>
           <small>{s.candidate ? s.repo : s.name}</small>
           <ArrowRight size={17} className="end" />
@@ -633,7 +672,7 @@ function App({ initial }: { initial: Profile }) {
               <Landscape />
               <div>
                 <h1>Find the right skill.</h1>
-                <p>Describe your task or browse the collection.</p>
+                <p>Search by task, publisher or repository.</p>
               </div>
               <div className="search">
                 <Search />
@@ -700,15 +739,17 @@ function App({ initial }: { initial: Profile }) {
               )}
               <div className="tools">
                 <div className="segments">
-                  {["All", "Released", "Candidates", "Saved"].map((t) => (
-                    <button
-                      key={t}
-                      aria-pressed={tab === t}
-                      onClick={() => setTab(t)}
-                    >
-                      {t}
-                    </button>
-                  ))}
+                  {["All", "Reviewed", "Index", "Candidates", "Saved"].map(
+                    (t) => (
+                      <button
+                        key={t}
+                        aria-pressed={tab === t}
+                        onClick={() => setTab(t)}
+                      >
+                        {t}
+                      </button>
+                    ),
+                  )}
                 </div>
                 <select
                   aria-label="Filter by category"
@@ -721,7 +762,13 @@ function App({ initial }: { initial: Profile }) {
                   ))}
                 </select>
               </div>
-              <div className="line sectionTitle">
+              <p className="hint snapshot">
+                {released.length} reviewed ·{" "}
+                {indexed.length.toLocaleString("en-US")} from the index
+                {data.index.sample ? " (offline sample)" : ""} · Snapshot{" "}
+                {data.index.date}
+              </p>
+              <div className="line sectionTitle" id="results">
                 <h2>
                   {q
                     ? "Search results"
@@ -762,8 +809,32 @@ function App({ initial }: { initial: Profile }) {
                 </div>
               )}
               <div className="grid">
-                {filtered.map((x) => result(x.s, x.why))}
+                {filtered
+                  .slice(current * pageSize, (current + 1) * pageSize)
+                  .map((x) => result(x.s, x.why))}
               </div>
+              {pageCount > 1 && (
+                <nav
+                  className="wrap pagination"
+                  aria-label="Search results pages"
+                >
+                  <button
+                    disabled={!current}
+                    onClick={() => changePage(current - 1)}
+                  >
+                    Previous
+                  </button>
+                  <span aria-live="polite">
+                    Page {current + 1} of {pageCount}
+                  </span>
+                  <button
+                    disabled={current + 1 >= pageCount}
+                    onClick={() => changePage(current + 1)}
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
             </>
           )}
           {page === 2 && (
@@ -886,6 +957,11 @@ function App({ initial }: { initial: Profile }) {
                   {released.length} packaged skills ·{" "}
                   {data.rows.length - released.length} candidates from{" "}
                   {data.date} · {p.live.length} live candidates
+                </p>
+                <p>
+                  {indexed.length.toLocaleString("en-US")} indexed skills ·{" "}
+                  {data.index.date}
+                  {data.index.sample ? " (offline sample)" : ""}
                 </p>
                 {desktop ? (
                   <>
@@ -1269,15 +1345,15 @@ function App({ initial }: { initial: Profile }) {
               <h2 id="dialog-title">How Skill Finder works</h2>
               <h4>1. Describe a task</h4>
               <p>
-                Search keywords and curated synonyms match skill titles, tags
-                and descriptions. Your interests, saved items and ratings help
-                break ties. Repository stars do not determine this order.
+                Enter a task or a publisher. Use <code>repo:owner/name</code> to
+                search one repository. Saved items and ratings can reorder close
+                matches.
               </p>
               <h4>2. Check the requirements</h4>
               <p>
                 Open a card to inspect scripts, license, source and
-                dependencies. Automated checks can miss problems. Candidates are
-                ideas for review and cannot be installed directly.
+                dependencies. Only Reviewed skills include packages. Index
+                entries and candidates are third-party references for review.
               </p>
               <h4>3. Add it to your assistant</h4>
               <p>
@@ -1304,13 +1380,62 @@ function App({ initial }: { initial: Profile }) {
                 rating = p.ratings[s.id],
                 local = inventory?.items.find((i) => i.name === s.name),
                 history = trials(s);
+              if (s.indexed)
+                return (
+                  <>
+                    <span className="badge amber">{label(s)}</span>
+                    <h2 id="dialog-title">{s.name}</h2>
+                    <p>{s.desc}</p>
+                    <div className="wrap">
+                      <a
+                        href={safeLink(s.link)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {s.repo} <ArrowUpRight />
+                      </a>
+                      <button
+                        onClick={() => bookmark(s)}
+                        aria-pressed={p.favorites.includes(s.id)}
+                      >
+                        <Bookmark />
+                        {p.favorites.includes(s.id) ? "Saved" : "Save"}
+                      </button>
+                    </div>
+                    <p className="notice warn">
+                      Third-party description and requirements. Review the
+                      pinned files and license before use. This entry is
+                      view-only.
+                    </p>
+                    <h4>Source and requirements</h4>
+                    <code>{s.path}</code>
+                    <p>
+                      {s.cat} · {s.license} · {s.stars?.toLocaleString()}{" "}
+                      repository stars · Last push {s.pushed}
+                    </p>
+                    <p>{s.needs || "No requirements recorded."}</p>
+                    {s.scripts?.length ? (
+                      <details>
+                        <summary>Indexed scripts ({s.scripts.length})</summary>
+                        {s.scripts.map((file) => (
+                          <p key={file}>
+                            <code>{file}</code>
+                          </p>
+                        ))}
+                      </details>
+                    ) : null}
+                    <p className="hint">
+                      Catalog score {s.score}/100 · Snapshot {data.index.date}
+                    </p>
+                  </>
+                );
               return (
                 <>
                   <div className="line">
                     <Emblem s={s} />
                     <span className="category">{s.cat}</span>
                     <span className={"badge " + (s.candidate ? "amber" : "")}>
-                      {s.candidate ? "Candidate" : "Released"}
+                      {label(s)}
                     </span>
                   </div>
                   <h2 id="dialog-title">{s.title}</h2>
@@ -1577,6 +1702,7 @@ function App({ initial }: { initial: Profile }) {
   );
 }
 if (desktop) setInterval(() => api("ping").catch(() => {}), 30000);
+prepareIndex(indexed);
 load().then((p) =>
   createRoot(document.getElementById("root")!).render(<App initial={p} />),
 );

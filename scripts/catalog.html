@@ -98,12 +98,11 @@ async function start(){
  }
  function update(){
   const sort=$("sort").value, cat=$("cat").value,status=$("status").value,copies=$("copies").checked;
-  const query=$("q").value, normalized=query.trim().toLowerCase(), direct=new Map(), rows=[];
-  const repoOnly=normalized.startsWith("repo:"), publisher=repoOnly?normalized.slice(5).trim():normalized;
+  const query=$("q").value, {repoOnly,matches}=publisherQuery(query), direct=new Map(), rows=[];
   for(const row of skills){
    if((status!=="all"&&status!==row.status)||(cat&&cat!==row.category))continue;
-   const key=copies?row.id:row.representative||row.id, repo=row.repo.toLowerCase();
-   if(publisher&&(publisher===repo||(!repoOnly&&publisher===repo.split("/")[0]))&&!direct.has(key))direct.set(key,{row});
+   const key=copies?row.id:row.representative||row.id;
+   if(matches(row.repo)&&!direct.has(key))direct.set(key,{row});
    if(!repoOnly&&key===row.id)rows.push(row);
   }
   hits=[...direct.values(),...rank(rows,query).filter(({row})=>!direct.has(row.id))];

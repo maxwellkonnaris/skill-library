@@ -1,4 +1,4 @@
-import { unzipSync, zipSync, strFromU8 } from "fflate";
+import { gunzipSync, unzipSync, zipSync, strFromU8 } from "fflate";
 import type { Skill, Profile } from "./search.ts";
 export type Item = {
   name: string;
@@ -11,11 +11,55 @@ export const data = JSON.parse(
   document.getElementById("catalog")!.textContent!,
 ) as {
   rows: Skill[];
+  index: { date: string; sample: boolean; gzip: string };
   date: string;
   credits: string;
   source: string;
   packages: Record<string, string>;
 };
+type IndexRow = Pick<
+  Skill,
+  "name" | "repo" | "license" | "score" | "stars" | "pushed" | "scripts"
+> & {
+  path: string;
+  description: string;
+  category: string;
+  revision: string;
+  requirements: string;
+};
+const indexBytes = Uint8Array.from(atob(data.index.gzip), (c) =>
+  c.charCodeAt(0),
+);
+export const indexed: Skill[] = JSON.parse(
+  strFromU8(gunzipSync(indexBytes)),
+).rows.map((r: IndexRow) => ({
+  id: r.repo + "/" + r.path,
+  indexed: true,
+  candidate: true,
+  name: r.name,
+  title: r.name,
+  desc: r.description,
+  cat: r.category,
+  repo: r.repo,
+  path: r.path,
+  commit: r.revision,
+  license: r.license,
+  link:
+    "https://github.com/" +
+    r.repo.split("/").map(encodeURIComponent).join("/") +
+    "/blob/" +
+    encodeURIComponent(r.revision) +
+    "/" +
+    r.path.split("/").map(encodeURIComponent).join("/"),
+  needs: r.requirements,
+  scripts: r.scripts,
+  pushed: r.pushed,
+  stars: r.stars,
+  score: r.score,
+  tags: "",
+  prompt: "",
+  flags: [],
+}));
 export const desktop =
   location.protocol === "http:" &&
   location.hostname === "127.0.0.1" &&

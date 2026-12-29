@@ -365,6 +365,7 @@ main {
 }
 .segments {
   display: flex;
+  flex-wrap: wrap;
   gap: 3px;
   background: #ecefe9;
   padding: 4px;
@@ -490,6 +491,34 @@ dialog {
 .card p {
   font-size: 14px;
   margin: 8px 0 18px;
+}
+.card .excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.base.indexed {
+  flex-wrap: wrap;
+}
+.indexed .badge {
+  margin-right: 20%;
+  white-space: normal;
+}
+.indexed small {
+  min-width: 0;
+  max-width: 85%;
+}
+.snapshot {
+  margin: -10px 0 0;
+}
+.pagination {
+  justify-content: center;
+  margin: 24px 0;
+  font-size: 14px;
+}
+#results {
+  scroll-margin-top: 80px;
 }
 .base {
   margin-top: auto;

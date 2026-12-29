@@ -1,4 +1,4 @@
-import { createRanker } from "../../scripts/ranking.mjs";
+import { createRanker, publisherQuery } from "../../scripts/ranking.mjs";
 import rules from "../../scripts/search_terms.json" with { type: "json" };
 
 export type Skill = {
@@ -16,6 +16,8 @@ export type Skill = {
   scripts?: string[];
   flags: string[];
   candidate?: boolean;
+  indexed?: boolean;
+  path?: string;
   stars?: number;
   fit?: number;
   score?: number;
@@ -46,7 +48,35 @@ export type Profile = {
   repos: string[];
   ready: boolean;
 };
-const { rank, words } = createRanker(rules);
+const { rank, words, prepare } = createRanker(rules);
+type Document = { s: Skill; name: string; score?: number; description: string };
+const documents = new WeakMap<Skill, Document>();
+function documentFor(s: Skill) {
+  let doc = documents.get(s);
+  if (!doc) {
+    doc = {
+      s,
+      name: s.name,
+      score: s.score,
+      description: s.indexed
+        ? s.desc
+        : [s.desc, s.title, s.tags, s.cat].filter(Boolean).join(" "),
+    };
+    documents.set(s, doc);
+  }
+  return doc;
+}
+
+// Fill the ranker's weak cache between paints instead of doing all tokenization on the first key.
+export function prepareIndex(rows: Skill[]) {
+  let offset = 0;
+  function next() {
+    const end = Math.min(offset + 250, rows.length);
+    while (offset < end) prepare(documentFor(rows[offset++]));
+    if (offset < rows.length) setTimeout(next, 0);
+  }
+  setTimeout(next, 0);
+}
 export const topics: Record<string, string[]> = {
   Research: [
     "Literature and citations",
@@ -88,27 +118,33 @@ export function ranked(
   personal = false,
 ) {
   const customTopics = words(p.topics);
-  const documents = rows
+  const { repoOnly, matches } = publisherQuery(q);
+  const docs = rows
     .filter(
       (s) =>
         !personal || (!installed.includes(s.name) && p.ratings[s.id] !== -1),
     )
-    .map((s) => ({
-      s,
-      name: s.name,
-      score: s.score,
-      description: [s.desc, s.title, s.tags, s.cat].filter(Boolean).join(" "),
-    }));
-  return rank(documents, q)
+    .map(documentFor);
+  const browsing = !q.trim();
+  const publishers = new Set(
+    browsing ? [] : docs.filter(({ s }) => matches(s.repo || "")),
+  );
+  const hits = repoOnly
+    ? []
+    : rank(docs, q).filter(({ row }) => !publishers.has(row));
+  for (const row of publishers)
+    hits.push({ row, exact: false, match: 0, hit: [] });
+  const favorites = new Set(p.favorites);
+  return hits
     .map(({ row, match, hit, exact }) => {
       const s: Skill = row.s;
       const interests = p.interests.filter((t) => topics[t]?.includes(s.cat));
-      const tags = words(
-        s.tags + " " + s.name + " " + s.title + " " + s.desc + " " + s.cat,
-      );
+      const tags = customTopics.length
+        ? words(s.name + " " + row.description)
+        : [];
       const custom = customTopics.filter((w) => tags.includes(w));
       const votes = Math.sign(p.ratings[s.id] || 0);
-      const favorite = p.favorites.includes(s.id);
+      const favorite = favorites.has(s.id);
       // Scale only existing matches. Even a saved, up-rated skill gets at most 40%.
       const relevance = match * (1 + 0.25 * votes + (favorite ? 0.15 : 0));
       const preference =
@@ -125,6 +161,7 @@ export function ranked(
       ];
       return {
         s,
+        publisher: publishers.has(row),
         match,
         relevance,
         exact,
@@ -135,8 +172,13 @@ export function ranked(
     })
     .sort(
       (a, b) =>
+        Number(b.publisher) - Number(a.publisher) ||
         Number(b.exact) - Number(a.exact) ||
         b.relevance - a.relevance ||
+        (browsing
+          ? b.preference - a.preference ||
+            Number(!!a.s.indexed) - Number(!!b.s.indexed)
+          : 0) ||
         (b.s.score ?? 0) - (a.s.score ?? 0) ||
         b.preference - a.preference ||
         Number(!!a.s.candidate) - Number(!!b.s.candidate),

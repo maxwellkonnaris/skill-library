@@ -69,6 +69,31 @@ test("feedback and scanned skills affect personal suggestions", () => {
 test("unrelated query has no match", () =>
   assert.equal(ranked(rows, "zzzz", profile, []).length, 0));
 
+test("publishers outrank mentions and repo: filters by exact source", () => {
+  for (const [publisher, repo] of Object.entries(fixture.publishers)) {
+    const direct = {
+      ...rows[0],
+      name: "guide",
+      repo,
+      id: repo + "/SKILL.md",
+      indexed: true,
+    };
+    const mention = {
+      ...direct,
+      id: "mention",
+      repo: "other/clinical-trial",
+      desc: publisher,
+      score: 100,
+    };
+    const search = (q) =>
+      ranked([mention, direct], q, profile, []).map((r) => r.s.id);
+    assert.equal(search(publisher.toUpperCase())[0], direct.id);
+    assert.deepEqual(search("repo:" + repo), [direct.id]);
+    assert.deepEqual(search("repo:missing/name"), []);
+    assert.deepEqual(search("clinical trial"), []);
+  }
+});
+
 test("ratings and saved skills can reorder close matches in typed searches", () => {
   const search = (changes) =>
     ranked(rows, "review", { ...profile, ...changes }, []).map(({ s }) => s.id);

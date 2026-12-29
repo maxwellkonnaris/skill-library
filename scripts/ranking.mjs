@@ -1,4 +1,17 @@
 // Shared by the offline catalog and the app. Mirror BM25F in ranking.py.
+export function publisherQuery(query) {
+  const text = query.trim().toLowerCase();
+  const repoOnly = text.startsWith("repo:");
+  const publisher = repoOnly ? text.slice(5).trim() : text;
+  return {
+    repoOnly,
+    matches(repo) {
+      const slug = repo.toLowerCase();
+      return !!publisher && (publisher === slug || (!repoOnly && slug.startsWith(publisher + "/")));
+    },
+  };
+}
+
 export function createRanker({ stop, stems, phrases }) {
   const ignored = new Set(stop.split(" "));
   const normalize = (text) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(" ");
@@ -80,5 +93,5 @@ export function createRanker({ stop, stems, phrases }) {
         (y.row.score ?? 0) - (x.row.score ?? 0),
     );
   }
-  return { rank, words };
+  return { rank, words, prepare: fields };
 }

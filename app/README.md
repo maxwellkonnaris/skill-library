@@ -22,6 +22,10 @@ For a collection, scan first so installed folders are omitted. New installs refu
 
 ## How search and recommendations work
 
+**All** searches reviewed packages, the shortlist and the embedded public index together. **Reviewed** identifies the packaged library. **From the index, not reviewed** marks third-party metadata. You can bookmark an indexed result or inspect its pinned GitHub source. It has no installation or package download controls, even if its name matches a reviewed skill. Entries are identified by repository and file path. The snapshot date and count appear above the results.
+
+Search for a task or enter an exact publisher such as `mattpocock` to bring its results to the top. Use `repo:obra/superpowers` to restrict results to a single repository. The index contains one representative per ranked bundle, so an identical copy in another repository may be absent. The app displays 30 results per page.
+
 Released packages come from the checked library. The initial review-only shortlist comes from [issue 2](https://github.com/maxwellkonnaris/skill-library/issues/2). The short task descriptions, example prompts, topic mapping and dependency hints are editorial. Search matches names, titles, descriptions, tags and categories. A direct skill identifier comes first. A positive or negative rating adjusts a matching skill’s relevance by 25%, and saving it adds 15% of the original relevance. Unmatched skills stay out of the results. Interests and topics break ties. **For you** also hides exact names found during the current scan and entries you rated down. These rules are heuristics. They can miss paraphrases and cannot establish quality.
 
 Under **Search GitHub**, enter a public owner/repository or explicitly send a topic to GitHub to find repositories. The public search considers the first 12 repositories and shows MIT or Apache-2.0 metadata matches. Choose one to inspect up to 20 skill files, prioritizing your local keywords. No personal access token is required. Network problems, GitHub rate limits and truncated trees can limit results. Scope and depth differ from the maintainers’ batch discovery job. Candidates are review-only. The app stores up to 200 additional entries. **Refresh shortlist** imports new candidates from the latest compatible GitHub Actions issue. **Check GitHub for updates** compares upstream revisions on main and shows the latest release. Installing a changed package requires a refreshed app bundle.
@@ -33,6 +37,10 @@ Open a skill and expand **Compare results** to log manually paired 1–5 ratings
 The desktop app binds to 127.0.0.1 on a random port and uses a random session address. Keep that address private. A local SQLite file at `~/.skill-finder/library.sqlite3` holds preferences, saved entries, ratings, comparisons and installation receipts. History lives beside each assistant’s skills directory under `.skill-finder-history`. Keep both when backing up. A failed batch attempts to reverse completed moves. If the process was killed during a change, check the history folder before retrying. No cloud sync, background GitHub queries, account or telemetry is required. External links and explicit GitHub operations use the network.
 
 ## Build and verify
+
+The build verifies the release tag and SHA-256 in `app/index-source.json` against the downloaded or cached `catalog.json`. It keeps only ranked representatives and embeds their compressed metadata in the HTML. The same projection is available as `app-index.json.gz` in new catalog exports. The browser does not fetch an index.
+
+With no cached copy and no network, the default build uses the labelled five-entry sample in `app/index-sample.json`. Set `SKILL_FINDER_INDEX=sample` to force that build or `SKILL_FINDER_INDEX=full` to require the verified release. A checksum mismatch stops the build. To update the pin, verify the new release's `catalog.json` against its `SHA256SUMS` and update both fields together.
 
 From the repository root use Python 3.13 and Node.js 24. Activate an isolated Python environment first. On Windows set the PYTHON environment variable to python if needed.
 

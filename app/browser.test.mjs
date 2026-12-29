@@ -68,8 +68,14 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   );
   await page.goto(pathToFileURL(indexPage).href);
   await page.waitForSelector("#rows article");
-  assert.equal(await page.locator("#nav button").first().innerText(), "Skill index");
-  assert.equal(await page.locator('#nav [aria-pressed="true"]').innerText(), "Skill index");
+  assert.equal(
+    await page.locator("#nav button").first().innerText(),
+    "Skill index",
+  );
+  assert.equal(
+    await page.locator('#nav [aria-pressed="true"]').innerText(),
+    "Skill index",
+  );
   const headings = page.locator("#rows > article > div > h2");
   for (const { query: text, expected } of fixture.cases) {
     await query(text);
@@ -102,7 +108,9 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
     );
     await query(" REPO: " + repo.toUpperCase() + " ");
     assert.deepEqual(await headings.allTextContents(), ["brainstorming"]);
-    assert((await page.locator("#rows .meta").innerText()).startsWith(repo + " ·"));
+    assert(
+      (await page.locator("#rows .meta").innerText()).startsWith(repo + " ·"),
+    );
   }
   await query("repo:other");
   assert.equal(await headings.count(), 0);
@@ -114,7 +122,53 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   await page.goto(pathToFileURL(resolve("build/Skill-Finder.html")).href);
   await page.waitForSelector("article");
   assert.equal(await page.locator("article").count(), 30);
-  await click("Released");
+  await click("Next");
+  await page.getByText(/^Page 2 of /).waitFor();
+  await query("codebase-design");
+  const unreviewed = "From the index, not reviewed";
+  const design = page
+    .locator("article")
+    .filter({ hasText: "mattpocock/skills" })
+    .filter({
+      has: page.getByRole("button", { name: "codebase-design", exact: true }),
+    });
+  await design.getByText(unreviewed, { exact: true }).waitFor();
+  await design.locator("h3 button").click();
+  const dialog = page.locator("dialog");
+  await dialog.getByText(unreviewed, { exact: true }).waitFor();
+  assert.match(
+    await dialog.locator("a").getAttribute("href"),
+    /^https:\/\/github\.com\/mattpocock\/skills\/blob\/[0-9a-f]{40}\/.*SKILL\.md$/,
+  );
+  assert.equal(
+    await dialog
+      .getByRole("button", { name: /Save ZIP|Save \.skill|Review install/ })
+      .count(),
+    0,
+  );
+  await close();
+  await click("Index");
+  await query("repo:OBRA/SUPERPOWERS");
+  await page
+    .locator("article")
+    .getByRole("button", { name: "brainstorming", exact: true })
+    .waitFor();
+  assert(
+    (await page.locator("article .base small").allTextContents()).every(
+      (r) => r === "obra/superpowers",
+    ),
+  );
+  await query("");
+  await click("Reviewed");
+  await page
+    .locator("article")
+    .getByText("Reviewed", { exact: true })
+    .first()
+    .waitFor();
+  assert.equal(await page.locator("article").count(), 18);
+  console.log(
+    "Paged offline app index, pinned source, publisher and review labels OK",
+  );
   const expected = JSON.parse(readFileSync("build/packages.json"));
   for (let i = 0; i < 18; i++) {
     await page.locator("article h3 button").nth(i).click();
@@ -211,6 +265,17 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   const res = await fetch(url + "api", { method: "POST", body: "{}" });
   assert.equal(res.status, 403);
   await page.goto(url);
+  await click("Index");
+  await query("repo:obra/superpowers");
+  await click("brainstorming");
+  await dialog.getByText(unreviewed, { exact: true }).waitFor();
+  assert.equal(
+    await dialog
+      .getByRole("button", { name: /install|Save ZIP|Save \.skill/i })
+      .count(),
+    0,
+  );
+  await close();
   await click("My library");
   await click("Scan installed skills");
   await page.getByText("0 installed", { exact: false }).waitFor();
