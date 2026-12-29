@@ -1,0 +1,629 @@
+<style>
+  #studio h1,
+  #feed h1 {
+    font-size: clamp(32px, 4vw, 44px);
+  }
+  #studio h2,
+  #feed h2 {
+    font:
+      normal 25px/1.2 Georgia,
+      serif;
+  }
+  #studio .paper,
+  #feed .paper {
+    padding: 20px;
+    margin: 12px 0;
+  }
+  #studio .paper p,
+  #feed .paper p {
+    font-size: 14px;
+  }
+  #studio label,
+  #feed label {
+    display: grid;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  #studio input,
+  #studio select,
+  #feed input {
+    font-size: 15px;
+    font-weight: 400;
+  }
+  .workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(310px, 1fr);
+    gap: 20px;
+    margin-top: 12px;
+  }
+  .workbench aside {
+    min-width: 0;
+  }
+  #recipe {
+    background: #e7efe8;
+    border-color: #d4e4d8;
+  }
+  #steps li {
+    padding: 8px 4px;
+    border-bottom: 1px solid #d2ded4;
+  }
+  #steps {
+    padding-left: 23px;
+  }
+  #steps li:last-child {
+    border: none;
+  }
+  #studio .skillChoice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid #e8ece9;
+  }
+  .skillChoice input {
+    flex: none;
+    width: 17px;
+    height: 17px;
+  }
+  #options small {
+    display: block;
+    font-weight: 400;
+  }
+  #studio pre {
+    font: 12px/1.7 monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: #f1f5f2;
+    padding: 12px;
+  }
+  #bundleStatus {
+    color: #9a3713;
+  }
+  #interest {
+    width: 100%;
+  }
+  #nav {
+    flex-wrap: wrap;
+    column-gap: clamp(12px, 2.3vw, 26px);
+    row-gap: 0;
+  }
+  @media (max-width: 800px) {
+    .workbench {
+      grid-template-columns: 1fr;
+      gap: 0;
+    }
+    #nav {
+      justify-content: flex-start;
+    }
+    #studio .paper {
+      padding: 14px;
+    }
+  }
+</style>
+<div id="studio" hidden>
+  <h1>Workflow atlas &amp; project bundles</h1>
+  <p>
+    Choose a research plan, adjust the skills and take the collection to your project. These are proposed
+    workflows. No agents run here.
+  </p>
+  <div class="workbench">
+    <div>
+      <label>Starting workflow<select id="preset"></select></label>
+      <div id="recipe" class="paper">
+        <div class="eyebrow" id="pattern"></div>
+        <h2 id="objective"></h2>
+        <ol id="steps"></ol>
+        <div id="notes"></div>
+      </div>
+      <div class="paper">
+        <h2>Related source workflows</h2>
+        <p>Compare the plan with examples in the catalog. Check each source before adopting it.</p>
+        <div id="examples"></div>
+      </div>
+      <div class="paper">
+        <h2>Checked library</h2>
+        <p>
+          Each selection adds its instructions, supporting files and license. Changes here affect the download
+          only.
+        </p>
+        <div id="options"></div>
+      </div>
+    </div>
+    <aside>
+      <label>Bundle name<input id="bundleName" maxlength="64" spellcheck="false" /></label>
+      <div class="paper">
+        <div class="eyebrow">Your collection</div>
+        <h2 id="bundleCount" aria-live="polite"></h2>
+        <div id="selection"></div>
+        <div id="savedRefs"></div>
+        <div class="chips">
+          <button id="downloadZip" class="accent">Download ZIP</button
+          ><button id="downloadPlan">Save JSON</button>
+        </div>
+        <p>
+          ZIP includes checked files and a project manager. JSON pins the same selection for a coding agent.
+          Saved external references stay links.
+        </p>
+        <label>Reopen a saved JSON plan<input type="file" accept=".json" id="importPlan" /></label>
+        <div id="bundleStatus" role="status"></div>
+      </div>
+      <div class="paper">
+        <h2>Use in a project</h2>
+        <p>
+          Extract the ZIP and inspect its contents. Run <code>python bundle.py</code> with Python 3.12+ to
+          choose a project and turn the collection on or off. Without Tk, use the commands below.
+        </p>
+        <label
+          >Project layout<select id="assistant">
+            <option value="codex">Codex · .agents/skills</option>
+            <option value="claude">Claude Code · .claude/skills</option>
+            <option value="cursor">Cursor · .cursor/skills</option>
+          </select></label
+        >
+        <pre id="commands"></pre>
+        <p>
+          Replace PROJECT with your project path. Reload your assistant after switching. Give it WORKFLOW.md
+          to follow the steps. Dependencies require separate setup.
+        </p>
+        <p>
+          Only the selected project changes. Shared skills stay active until the last bundle using them is
+          off. Existing skills and local edits are protected.
+        </p>
+      </div>
+    </aside>
+  </div>
+</div>
+<div id="feed" hidden>
+  <h1>My research</h1>
+  <p>
+    Follow topics across workflows, skills and trending repositories. Separate interests with commas.
+    Preferences stay in this browser when local storage is available.
+  </p>
+  <div class="paper">
+    <label
+      >Research interests<input
+        id="interest"
+        placeholder="Statistical analysis, replication, literature review"
+    /></label>
+    <div class="chips">
+      <button id="saveInterest" class="compact accent">Update feed</button
+      ><button class="compact" id="saveFeed">Download shortlist</button>
+    </div>
+    <div id="feedStatus" class="mini" role="status"></div>
+    <label>Compare with an earlier shortlist<input type="file" id="previousFeed" accept=".json" /></label>
+  </div>
+  <div id="feedResults"></div>
+</div>
+<script>
+  // ZIP stored entries. The outer catalog already compresses the embedded skill data.
+  function projectZip(files) {
+    const enc = new TextEncoder(),
+      body = [],
+      central = [];
+    let offset = 0,
+      size = 0;
+    function header(n, fields) {
+      const buf = new Uint8Array(n),
+        view = new DataView(buf.buffer);
+      for (const [i, val, bits] of fields)
+        if (bits === 32) view.setUint32(i, val, true);
+        else view.setUint16(i, val, true);
+      return buf;
+    }
+    for (const [name, content] of files) {
+      const path = enc.encode(name),
+        data = typeof content === "string" ? enc.encode(content) : content;
+      let crc = -1;
+      for (const byte of data) {
+        crc ^= byte;
+        for (let j = 0; j < 8; j++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+      const fields = [
+        [4, 20],
+        [6, 2048],
+        [12, 33],
+        [14, ~crc, 32],
+        [18, data.length, 32],
+        [22, data.length, 32],
+        [26, path.length],
+      ];
+      body.push(header(30, [[0, 0x04034b50, 32], ...fields]), path, data);
+      central.push(
+        header(46, [
+          [0, 0x02014b50, 32],
+          [4, 20],
+          ...fields.map(([i, v, b]) => [i + 2, v, b]),
+          [42, offset, 32],
+        ]),
+        path,
+      );
+      offset += 30 + path.length + data.length;
+      size += 46 + path.length;
+    }
+    return new Blob(
+      [
+        ...body,
+        ...central,
+        header(22, [
+          [0, 0x06054b50, 32],
+          [8, files.length],
+          [10, files.length],
+          [12, size, 32],
+          [16, offset, 32],
+        ]),
+      ],
+      { type: "application/zip" },
+    );
+  }
+  function createStudio({
+    kit,
+    records,
+    skills,
+    trends,
+    stats,
+    tab,
+    button,
+    link,
+    jump,
+    queryTerms,
+    matchesQuery,
+    ranked,
+    normalize,
+  }) {
+    const { items, atlas } = kit,
+      select = $("preset"),
+      chosen = new Set(),
+      refs = new Map();
+    const bySource = new Map([...skills, ...records].map((x) => [x.source, x]));
+    const status = (msg) => ($("bundleStatus").textContent = msg);
+    function download(name, blob) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    }
+    function json(name, obj) {
+      download(name, new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }));
+    }
+    function reference(r) {
+      return {
+        name: r.name,
+        source: r.source,
+        revision: r.revision,
+        status: r.status,
+        path: r.path,
+        repo: r.repo,
+        evaluations: r.studies?.length || 0,
+      };
+    }
+    function manifest() {
+      const spec = atlas[select.value] || {};
+      const steps = [...chosen].map(
+        (skill) =>
+          spec.steps?.find((s) => s.skill === skill) || {
+            skill,
+            role: skill,
+            output: items[skill].description,
+          },
+      );
+      return {
+        format: "skill-finder/v1",
+        id: $("bundleName").value.trim(),
+        preset: select.value || null,
+        workflow: { ...spec, steps },
+        skills: [...chosen].map((name) => {
+          const { files, ...rest } = items[name];
+          return rest;
+        }),
+        references: [...refs.values()].map(reference),
+        tested: false,
+      };
+    }
+    function save(zip) {
+      const m = manifest(),
+        wf = m.workflow;
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(m.id))
+        return status("Use lowercase letters, digits and hyphens. Start with a letter or digit.");
+      if (!chosen.size) return status("Select at least one checked skill.");
+      if (!zip) return json(m.id + ".json", m);
+      const guide = [
+        "# " + m.id,
+        wf.goal || "Custom project collection",
+        "Proposed workflow. Review the skills and requirements before use.",
+        ...wf.steps.map((s, i) => i + 1 + ". " + s.role + " (" + s.skill + ") — " + s.output),
+        wf.checkpoint,
+        wf.limitation,
+        "## Requirements",
+        ...m.skills.map((s) => "- " + s.name + " — " + (s.requires || "See SKILL.md")),
+        "## Activate",
+        "Review bundle.py and bundle.json. Use Python 3.12+ in the extracted folder. Run python bundle.py for the optional Tk project picker or replace PROJECT with a project path below.",
+        $("commands")
+          .textContent.split("\n")
+          .map((x) => "    " + x)
+          .join("\n"),
+        "Reload the assistant after switching. Referenced third-party sources are for review only.",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      const files = [
+        ["bundle.json", JSON.stringify(m, null, 2)],
+        ["WORKFLOW.md", guide],
+        ["bundle.py", kit.runtime],
+        ["LICENSE", kit.license],
+      ];
+      for (const key of chosen)
+        for (const [path, b64] of Object.entries(items[key].files))
+          files.push(["skills/" + key + "/" + path, Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]);
+      download(m.id + ".zip", projectZip(files));
+      status("Download prepared. Inspect the files before enabling.");
+    }
+    function draw() {
+      status("");
+      const m = manifest(),
+        wf = m.workflow;
+      $("pattern").textContent = wf.pattern || "Custom collection";
+      $("objective").textContent = wf.goal || "Choose the skills you need";
+      $("bundleCount").textContent =
+        chosen.size +
+        (chosen.size === 1 ? " skill · " : " skills · ") +
+        refs.size +
+        (refs.size === 1 ? " reference" : " references");
+      for (const id of ["selection", "savedRefs", "steps", "notes", "examples"]) $(id).replaceChildren();
+      for (const input of $("options").querySelectorAll("input")) input.checked = chosen.has(input.value);
+      for (const [i, s] of wf.steps.entries()) {
+        const li = el($("steps"), "li");
+        el(li, "strong", s.role);
+        el(li, "div", s.output);
+        const row = el($("selection"), "div", null, "between");
+        el(row, "strong", s.skill);
+        const ops = el(row, "div", null, "chips");
+        if (i > 0)
+          button(ops, "↑", () => {
+            const names = [...chosen];
+            [names[i - 1], names[i]] = [names[i], names[i - 1]];
+            chosen.clear();
+            names.forEach((k) => chosen.add(k));
+            draw();
+          }).setAttribute("aria-label", "Move " + s.skill + " earlier");
+        button(ops, "Remove", () => {
+          chosen.delete(s.skill);
+          draw();
+        });
+        const detail = el($("selection"), "details");
+        el(detail, "summary", items[s.skill].license + " · Requirements and source");
+        const item = items[s.skill];
+        el(detail, "p", item.requires || "Read the skill instructions for prerequisites.");
+        for (const warning of item.warnings) el(detail, "p", warning);
+        el(detail, "small", item.repo + " · " + (item.revision || item.sha256).slice(0, 12));
+      }
+      if (wf.checkpoint) {
+        el($("notes"), "b", "Human checkpoint");
+        el($("notes"), "p", wf.checkpoint);
+        el($("notes"), "b", "What can go wrong");
+        el($("notes"), "p", wf.limitation);
+        const missing = atlas[select.value].steps.filter((s) => !chosen.has(s.skill));
+        if (missing.length)
+          el($("notes"), "p", "Omitted roles · " + missing.map((s) => s.role).join(", "), "note");
+      }
+      for (const r of refs.values()) {
+        const row = el($("savedRefs"), "div", null, "between");
+        link(row, r.name + " ↗", r.source);
+        button(row, "Remove link", () => {
+          refs.delete(r.source);
+          draw();
+        });
+      }
+      const topics = {
+        "Method development": "Statistical analysis",
+        "Scientific discovery": "Hypothesis generation",
+      };
+      const label = topics[wf.title] || wf.title;
+      const related = records.filter((r) => r.tags.Task?.[label] && r.keywords.includes("multi-agent"));
+      for (const r of ranked(related, queryTerms(label || "")).slice(0, 4)) {
+        const row = el($("examples"), "div", null, "between");
+        el(row, "strong", r.name);
+        button(row, "View workflow", () => jump(r));
+        el($("examples"), "p", r.repo + " · " + r.signal, "mini");
+      }
+      if (!related.length) el($("examples"), "p", "Save references from Workflows or the Skill index.");
+    }
+    function choose(k) {
+      select.value = k;
+      chosen.clear();
+      for (const s of atlas[k]?.steps || []) chosen.add(s.skill);
+      $("bundleName").value = k || "custom";
+      draw();
+    }
+    for (const [id, spec] of Object.entries(atlas)) select.add(new Option(spec.title, id));
+    select.add(new Option("Custom collection", ""));
+    for (const [key, item] of Object.entries(items)) {
+      const label = el($("options"), "label", null, "skillChoice"),
+        input = el(label, "input");
+      input.type = "checkbox";
+      input.value = key;
+      input.onchange = () => {
+        if (input.checked) chosen.add(key);
+        else chosen.delete(key);
+        draw();
+      };
+      const text = el(label, "div", key);
+      el(text, "small", item.description);
+    }
+    select.onchange = () => choose(select.value);
+    $("assistant").onchange = () => {
+      $("commands").textContent = ["on", "status", "off"]
+        .map((a) => "python bundle.py " + a + " --project PROJECT --target " + $("assistant").value)
+        .join("\n");
+    };
+    $("assistant").onchange();
+    $("downloadZip").onclick = () => save(true);
+    $("downloadPlan").onclick = () => save(false);
+    $("importPlan").onchange = async (e) => {
+      try {
+        const f = e.target.files[0];
+        if (!f) return;
+        if (f.size > 2000000) throw Error();
+        const m = JSON.parse(await f.text());
+        if (
+          m.format !== "skill-finder/v1" ||
+          !m.skills.length ||
+          (m.preset && !Object.hasOwn(atlas, m.preset)) ||
+          !m.skills.every((s) => Object.hasOwn(items, s.name) && items[s.name].sha256 === s.sha256) ||
+          new Set(m.skills.map((s) => s.name)).size !== m.skills.length ||
+          !m.references.every((r) => bySource.has(r.source))
+        )
+          throw Error();
+        select.value = m.preset || "";
+        $("bundleName").value = m.id;
+        chosen.clear();
+        refs.clear();
+        m.skills.forEach((s) => chosen.add(s.name));
+        m.references.forEach((r) => refs.set(r.source, bySource.get(r.source)));
+        draw();
+        status("Restored checked files and known references for this snapshot.");
+      } catch {
+        status("Cannot restore this plan. Check the version, skill hashes and source links.");
+      } finally {
+        e.target.value = "";
+      }
+    };
+    choose(select.value);
+    let shortlist = {},
+      previous = null;
+    $("previousFeed").onchange = async (e) => {
+      try {
+        const f = e.target.files[0];
+        if (!f) return;
+        if (f.size > 2000000) throw Error();
+        const old = JSON.parse(await f.text());
+        if (!Array.isArray(old.results) || !old.topics.every((t) => typeof t === "string")) throw Error();
+        for (const p of old.results)
+          if (!Array.isArray(p.workflows) || !Array.isArray(p.skills) || !Array.isArray(p.trending))
+            throw Error();
+        previous = old;
+        $("interest").value = old.topics.join(", ");
+        feed();
+      } catch {
+        previous = null;
+        $("feedStatus").textContent = "Choose an exported research shortlist.";
+      }
+    };
+    try {
+      $("interest").value = localStorage.getItem("skill-finder.topics.v1") || "";
+    } catch {}
+    if (!$("interest").value) $("interest").value = "Statistical analysis, replication";
+    function feed() {
+      const topics = $("interest")
+        .value.split(",")
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .slice(0, 12);
+      const latest = trends[Object.keys(trends).sort().at(-1)]?.inspection || {};
+      const box = $("feedResults");
+      box.replaceChildren();
+      shortlist = { snapshot: stats.generated, topics, results: [] };
+      for (const topic of topics) {
+        const terms = queryTerms(topic);
+        const related = ranked(
+          records.filter((r) => matchesQuery(r, terms)),
+          terms,
+        );
+        const recent = skills
+          .filter((s) => {
+            if (s.status !== "ranked" || s.id !== s.representative) return false;
+            const text = normalize(s.name + " " + s.description);
+            return text.includes(normalize(topic)) || terms.every((t) => text.includes(t));
+          })
+          .sort((a, b) => b.first_seen.localeCompare(a.first_seen));
+        const matches = [...related, ...recent],
+          hot = new Set(
+            matches
+              .filter((r) => Object.hasOwn(latest, r.repo.toLowerCase()))
+              .map((r) => r.repo.toLowerCase()),
+          );
+        const board = el(box, "div", null, "paper");
+        el(board, "h2", topic);
+        el(
+          board,
+          "p",
+          related.length +
+            " profiles · " +
+            recent.length +
+            " ranked skills · " +
+            hot.size +
+            " trending repositories in the latest month",
+        );
+        const part = {
+          topic,
+          workflows: related.slice(0, 10).map(reference),
+          skills: recent.slice(0, 10).map(reference),
+          trending: [...hot],
+        };
+        shortlist.results.push(part);
+        const prior = previous?.results.find((x) => x.topic === topic);
+        if (prior) {
+          const before = new Map(
+            [...prior.skills, ...prior.workflows].map((x) => [x.repo + "/" + x.path, x]),
+          );
+          const changes = [];
+          for (const x of [...part.skills, ...part.workflows]) {
+            const old = before.get(x.repo + "/" + x.path);
+            if (!old) changes.push("New to shortlist · " + x.name);
+            else if (old.revision !== x.revision) changes.push("New revision · " + x.name);
+            else if (x.evaluations > (old.evaluations || 0)) changes.push("New evaluation · " + x.name);
+          }
+          for (const repo of part.trending)
+            if (!prior.trending.includes(repo)) changes.push("New to trending shortlist · " + repo);
+          el(board, "h3", "Changes since " + String(previous.snapshot).slice(0, 10));
+          for (const change of changes.length ? changes : ["No changes among current matches."])
+            el(board, "p", change);
+        }
+        for (const r of related.slice(0, 4)) {
+          const row = el(board, "div", null, "between");
+          button(row, r.name, () => jump(r));
+          el(row, "small", r.repo + " · " + r.signal + (r.studies.length ? " · Evaluation available" : ""));
+        }
+        if (recent.length) el(board, "h3", "Recently indexed");
+        for (const r of recent.slice(0, 4)) {
+          const row = el(board, "div", null, "between");
+          link(row, r.name + " ↗", r.source);
+          el(row, "small", r.first_seen.slice(0, 10) + " · " + r.repo);
+        }
+        for (const name of [...hot].slice(0, 4))
+          link(el(board, "div"), "Trending · " + name + " ↗", "https://github.com/" + name);
+      }
+      $("feedStatus").textContent =
+        "Current snapshot · " +
+        stats.generated.slice(0, 10) +
+        " · Shortlist includes up to ten results per type and topic.";
+    }
+    $("saveInterest").onclick = () => {
+      feed();
+      try {
+        localStorage.setItem("skill-finder.topics.v1", $("interest").value);
+      } catch {
+        $("feedStatus").textContent += " Storage unavailable. Download to keep these preferences.";
+      }
+    };
+    $("saveFeed").onclick = () => {
+      feed();
+      json("research-shortlist.json", shortlist);
+    };
+    return {
+      feed,
+      json,
+      add(r) {
+        refs.set(r.source, r);
+        draw();
+        tab("studio");
+        status("Saved " + r.name + " as a reference only.");
+      },
+      preset(title) {
+        choose(Object.keys(atlas).find((k) => atlas[k].title === title) || "");
+        tab("studio");
+      },
+    };
+  }
+</script>

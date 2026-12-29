@@ -21,6 +21,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
+import bundles
+import research
 import trending
 import workflows
 
@@ -57,6 +59,7 @@ def database(path):
     CREATE TABLE IF NOT EXISTS trends (
         day TEXT, period TEXT, source TEXT, observed TEXT, items TEXT, PRIMARY KEY(day,period));
     CREATE TABLE IF NOT EXISTS trials(trial TEXT PRIMARY KEY, id TEXT, blob TEXT, data TEXT);
+    CREATE TABLE IF NOT EXISTS research_evidence(source TEXT, data TEXT, PRIMARY KEY(source,data));
     CREATE TABLE IF NOT EXISTS workflow_files (
         repo TEXT COLLATE NOCASE, revision TEXT, path TEXT, version INTEGER, data TEXT, status TEXT,
         PRIMARY KEY(repo,path));
@@ -654,12 +657,20 @@ def export(db, directory):
     with (directory / "history.jsonl").open("w", encoding="utf8") as f:
         for r in db.execute("SELECT * FROM history ORDER BY observed,id"):
             print(json.dumps(dict(dict(r), data=json.loads(r["data"]))), file=f)
+    kit = bundles.kit()
+    bundles.portable(directory / "skill-finder.pyz", kit, data["workflows"])
+    (directory / "atlas.json").write_text(json.dumps(kit["atlas"], indent=2), encoding="utf8")
     bundle = base64.b64encode(
-        gzip.compress((directory / "catalog.json").read_bytes(), compresslevel=5, mtime=0)
+        gzip.compress(
+            json.dumps(dict(data, kit=kit), separators=(",", ":"), ensure_ascii=False).encode(),
+            compresslevel=5,
+            mtime=0,
+        )
     ).decode()
     page = Path(__file__).with_name("catalog.html").read_text(encoding="utf8")
     explorer = Path(__file__).with_name("explorer.html").read_text(encoding="utf8")
     page = page.replace("<!-- EXPLORER -->", explorer)
+    page = page.replace("<!-- STUDIO -->", Path(__file__).with_name("studio.html").read_text(encoding="utf8"))
     (directory / "Skill-Catalog.html").write_text(page.replace("__GZIP__", bundle), encoding="utf8")
     with (directory / "SHA256SUMS").open("x") as file:
         for path in sorted(directory.iterdir()):
@@ -799,7 +810,13 @@ def main():
     trends = sub.add_parser("trending", help="Collect GitHub Trending and queue repositories for inspection")
     trends.add_argument("--month", help="Calendar month to backfill (YYYY-MM, defaults to current UTC month)")
     scan = sub.add_parser("scan-workflows", help="Read public source files without executing them")
+    scan.add_argument(
+        "--refresh", action="store_true", help="Rescan pinned files from older workflow scanner versions"
+    )
     scan.add_argument("--repo", action="append")
+    scan.add_argument(
+        "--sources", type=Path, help="JSON list of public repositories, including paper companions"
+    )
     scan.add_argument("--query", help="GitHub repository search, independent of SKILL.md")
     scan.add_argument("--indexed", action="store_true", help="Backfill the existing skill snapshot")
     scan.add_argument("--documents", type=int, default=60)
@@ -825,6 +842,11 @@ def main():
     query.add_argument("--limit", type=int, default=20)
     query.add_argument("--offset", type=int, default=0)
     sub.add_parser("stats")
+    sub.add_parser("import-evidence").add_argument("file", type=Path)
+    sub.add_parser("index-text").add_argument("--limit", type=int, default=100)
+    text_query = sub.add_parser("search-text")
+    text_query.add_argument("query")
+    text_query.add_argument("--limit", type=int, default=20)
     sub.add_parser("export").add_argument("directory", type=Path)
     sub.add_parser("serve").add_argument("--port", type=int, default=8765)
     bench = sub.add_parser("benchmark")
@@ -840,7 +862,35 @@ def main():
         parser.error("No database. Run crawl first or provide --db.")
     args.db.parent.mkdir(parents=True, exist_ok=True)
     db = database(args.db)
-    if args.command == "trending":
+    if args.command in ("index-text", "search-text"):
+        index_path = args.db.with_name(args.db.name + ".text.sqlite3")
+        if args.command == "search-text" and not index_path.exists():
+            parser.error("Run index-text first")
+        index = sqlite3.connect(index_path)
+        try:
+            if args.command == "index-text":
+                print(json.dumps(research.index_text(db, index, get, args.limit)))
+            else:
+                found = index.execute(
+                    "SELECT source,snippet(source_text,1,'[',']','…',20) FROM source_text WHERE source_text MATCH ? ORDER BY rank LIMIT ?",
+                    (args.query, max(1, min(args.limit, 100))),
+                )
+                print(json.dumps([dict(source=source, passage=passage) for source, passage in found]))
+        except (ValueError, sqlite3.OperationalError) as exc:
+            parser.error(str(exc))
+        finally:
+            index.close()
+    elif args.command == "import-evidence":
+        try:
+            research.add_evidence(
+                db, snapshot(db)["workflows"], json.loads(args.file.read_text(encoding="utf8"))
+            )
+            print(
+                json.dumps(dict(records=db.execute("SELECT count(*) FROM research_evidence").fetchone()[0]))
+            )
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+    elif args.command == "trending":
         try:
             report = trending.collect(db, get, now(), args.month)
         except ValueError as exc:
@@ -884,7 +934,10 @@ def main():
                 sys.modules[__name__],
             )
     elif args.command == "scan-workflows":
-        workflows.scan(db, args, sys.modules[__name__])
+        try:
+            workflows.scan(db, args, sys.modules[__name__])
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
     elif args.command == "workflows":
         if any("=" not in f for f in args.filter):
             parser.error("Use --filter FIELD=LABEL")

@@ -1,5 +1,6 @@
 """Static workflow discovery. Never import, execute or follow links in an upstream file."""
 
+import hashlib
 import json
 import itertools
 import posixpath
@@ -10,28 +11,13 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 
 import yaml
+import research
 from common import scan_text
 
-VERSION = 4
-QUERY = {
-    "stop": "a an the to of for in on with by at from about how why what which who where when"
-    " are is were can could would do does i we me my you people using use uses used find show"
-    " help workflows systems that have there please".split(),
-    "aliases": {
-        "experiments": "experimentation",
-        "experiment": "experimentation",
-        "analyses": "analysis",
-        "statistics": "statistical",
-        "reviewers": "reviewer",
-        "agents": "agent",
-        "hypotheses": "hypothesis",
-        "generate": "generation",
-        "designing": "design",
-        "reproduce": "replication",
-        "replicate": "replication",
-        "independently": "independent",
-    },
-}
+VERSION = 5
+QUERY = research.QUERY
+query_terms = research.query_terms
+search = research.search
 # Values are source cues, not assertions about runtime behavior.
 SIGNALS = {
     "Architecture": {
@@ -47,7 +33,7 @@ SIGNALS = {
         "Literature review": r"literature (?:review|search)|evidence synthesis|systematic review",
         "Hypothesis generation": r"hypothes(?:is|es)|hypothesi[sz]e",
         "Experimentation": r"experiment(?:s|al|ation)?|ablation",
-        "Statistical analysis": r"statistic(?:s|al)|regression analysis|data analys[ie]s",
+        "Statistical analysis": r"\b(?:statistical (?:analys\w*|methods?|rigor|tests?|models?|inference|implementation|review|logic|assumptions)|(?:regression|data) analys[ie]s|descriptive statistics|pre-registered analysis)\b",
         "Peer review": r"peer review|reviewer subagent|manuscript review|meta-review",
         "Replication": r"replication|reproducibil\w*",
         "Code review": r"code review|review (?:the )?code|script audit",
@@ -207,8 +193,17 @@ def dispatch_links(line, current):
 
 def clauses(content):
     """Keep source positions while limiting negation to the instruction it qualifies."""
+    forbidden = False
     for number, raw in content:
         line = raw[:1800].replace("*", "").replace("\x60", "").strip()
+        if re.fullmatch(r"(?i)#*\s*(?:never|do not|don't|avoid|prohibited|forbidden)\s*:?", line):
+            forbidden = True
+            continue
+        if not line or (forbidden and re.match(r"^(?:[-+•]|\d+[.)])\s", line)):
+            continue
+        forbidden = False
+        if re.match(r"(?i)^(?:from\s+\S+\s+import|import\s+|backstory\s*[:=])", line):
+            continue
         for part in re.split(r"(?<=[.!?;])\s+|,\s*(?:but|instead)\s+", line, flags=re.I):
             negative = NEGATIVE.search(part)
             if negative:
@@ -398,13 +393,26 @@ def detect(text, path="SKILL.md"):
         return None
     for n, line in statements:
         for group, label, pattern in PATTERNS:
+            if label == "Parallel" and "parallel session" in line.lower():
+                continue
             if label not in tags.get(group, {}) and pattern.search(line):
                 tags.setdefault(group, {})[label] = n
     if edges:
         tags.setdefault("Coordination", {})["Explicit links"] = next(iter(edges.values()))
     if len(tags.get("Architecture", {})) > 1 and "Single agent" not in tags["Architecture"]:
         tags["Architecture"]["Hybrid"] = max(tags["Architecture"].values())
+    references = {}
+    for n, line in statements:
+        for target in re.findall(
+            r"(?<![\w:/])((?:\.\.?/)?[\w./-]+\.(?:md|ya?ml|json|toml|py|ipynb))\b", line
+        ):
+            if len(references) < 50 and not target.startswith("/"):
+                references.setdefault(target, n)
+    text_index = " ".join(line.lower() for _, line in statements)
     return dict(
+        fingerprint=hashlib.sha256(" ".join(text_index.split()).encode()).hexdigest(),
+        vocabulary=sorted(set(re.findall(r"[a-z]{3,30}", text_index)))[:4000],
+        references=references,
         signal="Dispatch cue" if dispatch else "Link cue" if edges else "Mention" if mention else "Resource",
         pointers={k: v for k, v in pointers.items() if k in list(roles)[:40]},
         line=dispatch or next(iter(edges.values()), None) or mention or single or 1,
@@ -517,6 +525,7 @@ def snapshot(db, skills):
             r["name"].lower(),
         ),
     )
+    research.annotate(db, result)
     return result, dict(
         profiles=len(result),
         scanned_skills=count,
@@ -525,56 +534,25 @@ def snapshot(db, skills):
         signal_counts=dict(Counter(r["signal"] for r in result)),
         diagram_counts=dict(Counter(r["diagram"] for r in result)),
         query=QUERY,
+        topics=research.related_topics(result),
         guides=sum(bool(r.get("summary")) for r in result),
     )
 
 
-def query_terms(q):
-    text = re.sub(r"\b(?:multiple|multi)[\s_-]*agents?\b", "multiagent", q.lower())
-    words = re.sub(r"[-_?!,;:]+", " ", text).split()
-    return [QUERY["aliases"].get(t, t) for t in words if t not in QUERY["stop"]] or words
-
-
-def search(rows, q="", filters=None):
-    terms = query_terms(q)
-
-    def match(r):
-        for k, value in (filters or {}).items():
-            if not value:
-                continue
-            if k == "Role":
-                options = [a[0] for a in r["roles"]]
-            elif k in ("kind", "signal", "diagram"):
-                options = [r.get(k)]
-            else:
-                options = r["tags"].get(k, {})
-            if value not in options:
-                return False
-        fields = [
-            r["name"],
-            r["repo"],
-            r["path"],
-            r.get("summary", ""),
-            r["kind"],
-            r["signal"],
-            *r.get("keywords", []),
-            *[v for group in r["tags"].values() for v in group],
-            *[a[0] for a in r["roles"]],
-        ]
-        haystack = re.sub("[-_]", " ", " ".join(fields).lower())
-        return all(
-            ("multi-agent" in r.get("keywords", [])) if t == "multiagent" else t in haystack for t in terms
-        )
-
-    return [r for r in rows if match(r)]
-
-
 def scan(db, args, catalog):
     """Refresh a bounded set of public sources. Keep prior pins when a refresh fails."""
-    limit = 4000 if args.indexed and not (args.repo or args.query) else 500
+    refresh = getattr(args, "refresh", False)
+    limit = 4000 if (args.indexed or refresh) and not (args.repo or args.query) else 500
     if not 1 <= args.documents <= limit or not 1 <= args.repos <= 30:
         raise ValueError(f"Choose 1–{limit} documents and 1–30 repositories")
     repos = list(dict.fromkeys(args.repo or []))
+    if getattr(args, "sources", None):
+        sources = json.loads(args.sources.read_text(encoding="utf8"))
+        if not isinstance(sources, list) or not all(
+            isinstance(r, str) and catalog.SLUG.fullmatch(r) for r in sources
+        ):
+            raise ValueError("Expected a JSON list of public owner/repository names")
+        repos.extend(sources)
     errors, batches = [], []
     if args.query:
         params = urlencode(dict(q=args.query + " is:public", per_page=args.repos))
@@ -585,7 +563,16 @@ def scan(db, args, catalog):
             if not repos:
                 raise
             errors.append(["repository search", str(exc)])
-    if not repos and not args.indexed:
+    if refresh:
+        prior = db.execute(
+            """SELECT repo,revision,path,status FROM workflow_files WHERE version!=?
+            UNION SELECT s.slug,s.revision,s.path,'Unreviewed' FROM skills s JOIN repos r USING(slug)
+            WHERE active AND s.error IS NULL AND r.error IS NULL AND json_extract(s.evaluation,'$.workflow_version') != ?
+            AND NOT json_extract(r.metadata,'$.archived') ORDER BY 1,3""",
+            (VERSION, VERSION),
+        )
+        batches.append([tuple(row) for row in prior])
+    if not repos and not args.indexed and not refresh:
         raise ValueError("Supply --repo OWNER/REPO, --query or --indexed")
     for repo in list(dict.fromkeys(repos))[: args.repos]:
         if not catalog.SLUG.fullmatch(repo):

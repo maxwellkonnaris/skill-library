@@ -473,11 +473,14 @@
 </style>
 <nav id="nav" aria-label="Catalog views">
   <button data-tab="explore" aria-pressed="true">Workflows</button>
+  <button data-tab="studio">Atlas &amp; bundles</button>
+  <button data-tab="feed">My research</button>
   <button data-tab="library">Skill index</button>
   <button data-tab="trends">Trending</button>
   <button data-tab="team">Suggested teams</button>
   <button data-tab="compare" id="compareTab">Compare (0)</button>
 </nav>
+<!-- STUDIO -->
 <div id="trends" hidden>
   <h1>Trending on GitHub</h1>
   <p>Explore all languages. See which repositories kept appearing and which made GitHub’s monthly list.</p>
@@ -501,13 +504,17 @@
 </div>
 <div id="explore">
   <h1>Explore agent workflows</h1>
-  <p>See who does what, follow the handoffs and check the original instructions.</p>
+  <div class="between">
+    <p>See who does what, follow the handoffs and check the original instructions.</p>
+    <button class="compact accent" id="buildBundle">Build a project bundle</button>
+  </div>
   <div id="toolbar">
     <label
       >Search workflows<input id="wq" type="search" placeholder="Try Arbor, replication or reviewer"
     /></label>
   </div>
   <div id="advanced" hidden></div>
+  <div id="also" class="chips" hidden></div>
   <div class="countline">
     <span id="wc" aria-live="polite">Reading the snapshot…</span>
     <details>
@@ -532,6 +539,7 @@
 </div>
 <div id="compare" hidden>
   <h1>Compare workflows</h1>
+  <button id="downloadCompare" class="compact" hidden>Download comparison JSON</button>
   <p>Select up to three profiles to compare their roles, handoffs and scientific evidence.</p>
   <div id="compareBox"></div>
 </div>
@@ -542,6 +550,7 @@
     skills.
   </p>
   <label id="teamChoose">Research task<select id="taskChoice"></select></label>
+  <button id="teamBundle" class="compact accent">Adapt a checked bundle for this task</button>
   <h2>Related workflows</h2>
   <p id="teamContext">Source guides and automatic matches for this task.</p>
   <div id="teamMatches"></div>
@@ -552,7 +561,7 @@
   <div id="rolesPlan"></div>
 </div>
 <script>
-  function openExplorer(records, skills, stats, trends = {}) {
+  function openExplorer(records, skills, stats, trends = {}, kit) {
     const selected = new Set(),
       filters = {},
       perPage = 9;
@@ -581,32 +590,39 @@
           : Object.keys(r.tags[k] || {});
     const normalize = (t) => t.toLowerCase().replace(/[-_]+/g, " ");
     function queryTerms(q) {
-      const { stop, aliases } = stats.workflows.query;
-      const words = q
+      const { stop, aliases, phrases } = stats.workflows.query;
+      let text = q
         .toLowerCase()
         .replace(/\b(?:multiple|multi)[\s_-]*agents?\b/g, "multiagent")
-        .split(/[\s\-_?!,;:]+/)
-        .filter(Boolean);
+        .replace(/[\s\-_?!,;:]+/g, " ")
+        .trim();
+      for (const [phrase, canonical] of Object.entries(phrases))
+        text = text.replace(new RegExp("\\b" + phrase + "\\b", "g"), canonical);
+      const words = text.split(" ").filter(Boolean);
       const terms = words
         .filter((w) => !stop.includes(w))
         .map((w) => (Object.hasOwn(aliases, w) ? aliases[w] : w));
       return terms.length ? terms : words;
     }
-    const searchText = new Map(
-      records.map((r) => [
-        r,
-        normalize(
-          [
-            r.name,
-            r.repo,
-            r.path,
-            r.summary || "",
-            ...r.keywords,
-            ...groups.flatMap((k) => labels(r, k)),
-          ].join(" "),
-        ),
-      ]),
-    );
+    function matchesQuery(r, terms) {
+      return terms.every((t) =>
+        t === "multiagent"
+          ? r.keywords.includes("multi-agent")
+          : r.searchText.includes(t) ||
+            (!stats.workflows.query.concepts.includes(t) && r.vocabulary?.includes(t)),
+      );
+    }
+    function ranked(rows, terms) {
+      if (!terms.length) return rows;
+      const sources = new Set(rows.map((r) => r.source));
+      const score = (r) =>
+        r.weight +
+        terms.reduce(
+          (n, t) => n + 8 * normalize(r.name).includes(t) + 6 * r.early.some((v) => v.includes(t)),
+          0,
+        );
+      return rows.filter((r) => !sources.has(r.similarTo)).sort((a, b) => score(b) - score(a));
+    }
     function button(box, name, action, cls = "compact") {
       const b = el(box, "button", name, cls);
       b.onclick = action;
@@ -640,6 +656,7 @@
       }
       if (id === "compare") comparison();
       if (id === "team") teams(true);
+      if (id === "feed") studio.feed();
       window.scrollTo(0, 0);
     }
     for (const b of $("nav").children) b.onclick = () => tab(b.dataset.tab);
@@ -824,15 +841,35 @@
     function refresh() {
       updateFilterLabel();
       const terms = queryTerms($("wq").value);
+      const also = $("also");
+      also.replaceChildren();
+      also.hidden = !terms.length || $("wq").value.startsWith("repo:");
+      if (!also.hidden) {
+        const topics = new Set(
+          terms.flatMap((t) => (Object.hasOwn(stats.workflows.topics, t) ? stats.workflows.topics[t] : [])),
+        );
+        for (const topic of [...topics].slice(0, 3))
+          button(also, "Related topic · " + topic, () => {
+            $("wq").value = topic;
+            refresh();
+          });
+        const taskTerms = terms.filter((t) => t !== "multiagent").join(" ");
+        if (taskTerms)
+          button(also, "Search skills for “" + taskTerms.slice(0, 60) + "”", () => {
+            tab("library");
+            $("q").value = taskTerms === "experimentation" ? "experimental design" : taskTerms;
+            $("status").value = "ranked";
+            $("cat").value = "";
+            $("q").dispatchEvent(new Event("input"));
+          });
+      }
       const repo = $("wq").value.startsWith("repo:") ? $("wq").value.slice(5).trim().toLowerCase() : "";
       hits = records.filter(
         (r) =>
-          (repo
-            ? r.repo.toLowerCase() === repo
-            : terms.every((t) =>
-                t === "multiagent" ? r.keywords.includes("multi-agent") : searchText.get(r).includes(t),
-              )) && groups.every((k) => !filters[k].value || labels(r, k).includes(filters[k].value)),
+          (repo ? r.repo.toLowerCase() === repo : matchesQuery(r, terms)) &&
+          groups.every((k) => !filters[k].value || labels(r, k).includes(filters[k].value)),
       );
+      if (!repo) hits = ranked(hits, terms);
       start = 0;
       active = hits[0];
       render();
@@ -909,6 +946,16 @@
         "mini",
       );
       const e = r.tags.Evidence || {};
+      for (const study of r.studies) {
+        const d = el(box, "details");
+        el(d, "summary", study.type + " · " + study.metric + " · " + study.result);
+        for (const k of ["baseline", "design", "cost", "uncertainty", "replication", "failures"])
+          fact(d, k).textContent = study[k];
+        const a = el(d, "a", "Read the evaluation ↗");
+        a.href = study.reference;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      }
       const fields = {
         "Paper or preprint": ["Paper link"],
         Implementation: ["Implementation"],
@@ -1039,6 +1086,21 @@
       compareButton(h, r);
       el(box, "h2", r.name);
       ref(box, r, r.line, r.repo + " ↗");
+      const actions = el(box, "div", null, "chips");
+      button(actions, "Save to bundle", () => studio.add(r));
+      button(actions, "Download profile", () => studio.json("workflow.json", r));
+      if ($("wq").value && !$("wq").value.startsWith("repo:")) {
+        const terms = queryTerms($("wq").value);
+        const why = terms.map((t) =>
+          t === "multiagent" ? r.signal : r.searchText.includes(t) ? t + " in profile" : t + " in source",
+        );
+        el(box, "p", "Matched " + why.join(" · "), "mini");
+      }
+      if (r.alternatives?.length) {
+        const copies = el(box, "details");
+        el(copies, "summary", "Similar sources (" + r.alternatives.length + ")");
+        r.alternatives.forEach((url) => link(el(copies, "div"), url.split("/blob/")[0] + " ↗", url));
+      }
       if (r.status.toLowerCase() === "review")
         el(box, "div", "Needs review · Check missing files and licensing before use.", "note");
       if (r.summary) el(box, "p", r.summary);
@@ -1060,6 +1122,20 @@
       tags(box, r, "Architecture");
       if (r.question) el(box, "p", r.question, "question");
       graph(box, r);
+      if (r.connections.length) {
+        el(box, "h3", "Repository file map");
+        el(
+          box,
+          "p",
+          "Arrows indicate file references at this revision. Inferred matches use a unique filename. Execution order is unknown.",
+          "mini",
+        );
+        for (const file of r.connections) {
+          const row = el(box, "div", null, "chips");
+          ref(row, r, file.line, file.kind + " · " + r.path.split("/").pop() + " →");
+          link(row, file.path + " ↗", file.source);
+        }
+      }
       if (r.caution) {
         const note = el(box, "div", r.caution + " ", "note");
         ref(note, r, r.cautionLine, "Context ↗");
@@ -1089,6 +1165,8 @@
       $("layout").scrollIntoView();
     }
     function comparison() {
+      $("downloadCompare").hidden = !selected.size;
+      $("downloadCompare").onclick = () => studio.json("comparison.json", [...selected]);
       const box = $("compareBox");
       box.replaceChildren();
       if (!selected.size) {
@@ -1171,6 +1249,7 @@
       const task = $("taskChoice").value,
         box = $("rolesPlan"),
         matches = $("teamMatches");
+      $("teamBundle").onclick = () => studio.preset(task);
       box.replaceChildren();
       matches.replaceChildren();
       const related = (scoped ? hits : records).filter((r) => labels(r, "Task").includes(task));
@@ -1248,7 +1327,24 @@
       }
     }
     const bySource = new Map(records.map((r) => [r.source.toLowerCase(), r]));
+    const studio = createStudio({
+      kit,
+      records,
+      skills,
+      trends,
+      stats,
+      tab,
+      button,
+      link,
+      jump,
+      queryTerms,
+      matchesQuery,
+      ranked,
+      normalize,
+    });
+    $("buildBundle").onclick = () => tab("studio");
     window.showProfileLink = (box, r) => {
+      button(box, "Save reference", () => studio.add(r));
       const target = bySource.get(r.source.toLowerCase());
       if (target) button(box, "Explore workflow", () => jump(target));
     };

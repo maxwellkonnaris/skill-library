@@ -119,6 +119,17 @@
     line: 58
     summary: A moderator and topic experts take turns exploring a question. A human can observe or steer the discussion.
     question: How does the moderator surface information the discussion has missed?
+    studies:
+      - type: Author report
+        reference: https://aclanthology.org/2024.emnlp-main.554/
+        baseline: Google Search and a retrieval-augmented chatbot in separate groups
+        design: Jiang et al. (EMNLP 2024), section 6. Each participant used two systems on different topics. The analysis included 10 search comparisons and 9 chatbot comparisons.
+        metric: Overall preference for information seeking
+        result: 70% versus search and 78% versus the chatbot
+        cost: No matched budget established for this preference comparison.
+        uncertainty: Small groups. One chatbot comparison was excluded for a missing usage record. The paper reports rounded preferences.
+        replication: Independent replication unknown. This study concerns the system described in the paper. Equivalence to the pinned code revision is unverified.
+        failures: Preference cannot establish scientific correctness or isolate the effect of adding agents.
     tags:
       Architecture: {Sequential: 58}
       Task: {Literature review: 32}

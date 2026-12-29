@@ -66,8 +66,8 @@ function entry(r){
 async function start(){
  const encoded=atob($("data").textContent.trim());
  const stream=new Blob([Uint8Array.from(encoded,c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("gzip"));
- const {summary:s,skills,workflows,trending}=await new Response(stream).json();
- openExplorer(workflows,skills,s,trending);
+ const {summary:s,skills,workflows,trending,kit}=await new Response(stream).json();
+ openExplorer(workflows,skills,s,trending,kit);
  $("stats").replaceChildren();
  $("date").textContent="Snapshot · "+new Date(s.generated).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"});
  for(const [n,label] of [[s.inspected,"Repositories inspected"],[s.paths,"Skill paths"],[s.assessed,"Instructions assessed"],[s.ranked_distinct,"Distinct ranked bundles"]]){
