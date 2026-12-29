@@ -6,8 +6,10 @@ import importlib.metadata
 import sysconfig
 import io
 import json
+import os
 import re
 import sys
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -17,10 +19,46 @@ OUT = APP / "build"
 sys.path.insert(0, str(ROOT / "scripts"))
 from common import check_library, check_folder, CODE_EXT, first_sentence
 from build_release import add_folder
+from app_index import compact, compress
 
 
 def read(path):
     return path.read_text(encoding="utf-8")
+
+
+def build_index():
+    pin = json.loads(read(APP / "index-source.json"))
+    tag = pin["tag"]
+    if not re.fullmatch(r"catalog-[0-9-]+", tag):
+        raise ValueError("Invalid catalog tag")
+    cache = OUT / (tag + ".json")
+    url = f"https://github.com/maxwellkonnaris/skill-library/releases/download/{tag}/catalog.json"
+    mode = os.environ.get("SKILL_FINDER_INDEX", "auto")
+    if mode not in ("auto", "sample", "full"):
+        raise ValueError("SKILL_FINDER_INDEX must be auto, sample or full")
+    raw = None
+    if mode != "sample":
+        if cache.is_file():
+            raw = cache.read_bytes()
+        else:
+            try:
+                with urllib.request.urlopen(url, timeout=30) as response:
+                    raw = response.read(128 * 1024 * 1024)
+            except OSError:
+                if mode == "full":
+                    raise
+                print("Catalog unavailable. Building with the offline sample.", file=sys.stderr)
+    if raw is None:
+        index = json.loads(read(APP / "index-sample.json"))
+    else:
+        if hashlib.sha256(raw).hexdigest() != pin["sha256"]:
+            raise ValueError(f"SHA-256 mismatch for {tag}/catalog.json")
+        index = compact(json.loads(raw))
+        if not cache.is_file():
+            cache.write_bytes(raw)
+    print(f"Embedding {len(index['rows'])} indexed skills from {index['date']}.")
+    return dict(date=index["date"], sample=raw is None,
+                gzip=base64.b64encode(compress(index)).decode("ascii"))
 
 
 def native_credits():
@@ -119,7 +157,7 @@ def generate():
         + "\n"
         + native_credits(),
     )
-    data = json.dumps(dict(**catalog, packages=packages), ensure_ascii=True).replace(
+    data = json.dumps(dict(**catalog, packages=packages, index=build_index()), ensure_ascii=True).replace(
         "<", r"\u003c"
     )
     js = read(OUT / "app.js").replace("</script", r"<\/script")

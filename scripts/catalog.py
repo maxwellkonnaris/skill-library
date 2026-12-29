@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
+import app_index
 import bundles
 import publications
 import ranking
@@ -699,6 +700,7 @@ def export(db, directory):
 
     data = snapshot(db)
     directory.mkdir(parents=True, exist_ok=False)
+    (directory / "app-index.json.gz").write_bytes(app_index.compress(app_index.compact(data)))
     db.commit()
     with (directory / "index.sqlite3.gz").open("xb") as file:
         import tempfile

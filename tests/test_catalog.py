@@ -1,3 +1,4 @@
+import gzip
 import json
 import re
 import sys
@@ -213,6 +214,19 @@ class CatalogTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c.inventory("one/demo")
             self.assertEqual(get.call_count, 1)
+
+    def test_app_index_only_contains_ranked_representatives(self):
+        self.scan(n=2)
+        self.scan(repo="other/unranked", license="unknown")
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / "snapshot"
+            c.export(self.db, out)
+            index = json.loads(gzip.decompress((out / "app-index.json.gz").read_bytes()))
+            self.assertEqual(len(index["rows"]), 1)
+            row = index["rows"][0]
+            self.assertEqual(row["repo"], "one/demo")
+            self.assertEqual(set(row), set(c.app_index.FIELDS))
+            self.assertEqual(index["date"], json.loads((out / "summary.json").read_text())["generated"][:10])
 
     def test_export_and_csv(self):
         self.scan(TEXT.replace("guide", "=2+2").replace("testing", "</script><img> testing"))

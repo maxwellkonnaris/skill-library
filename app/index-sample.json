@@ -1,0 +1,80 @@
+{
+  "date": "2026-12-22",
+  "rows": [
+    {
+      "name": "codebase-design",
+      "repo": "mattpocock/skills",
+      "path": "skills/engineering/codebase-design/SKILL.md",
+      "description": "Shared vocabulary for designing deep modules. Use when the user wants to design or improve a module's interface, find deepening opportunities, decide where a seam goes, make code more testable or AI-navigable, or when another skill needs the deep-module vocabulary.",
+      "category": "Software development",
+      "license": "MIT",
+      "stars": 355393,
+      "pushed": "2026-12-21",
+      "score": 100.0,
+      "revision": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "scripts": [],
+      "requirements": ""
+    },
+    {
+      "name": "dispatching-parallel-agents",
+      "repo": "obra/superpowers",
+      "path": "skills/dispatching-parallel-agents/SKILL.md",
+      "description": "Use when facing 2+ independent tasks that can be worked on without shared state or sequential dependencies",
+      "category": "Other",
+      "license": "MIT",
+      "stars": 342326,
+      "pushed": "2026-12-18",
+      "score": 100.0,
+      "revision": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "scripts": [],
+      "requirements": ""
+    },
+    {
+      "name": "data-visualization",
+      "repo": "anthropics/knowledge-work-plugins",
+      "path": "data/skills/data-visualization/SKILL.md",
+      "description": "Create effective data visualizations with Python (matplotlib, seaborn, plotly). Use when building charts, choosing the right chart type for a dataset, creating publication-quality figures, or applying design principles like accessibility and color theory.",
+      "category": "Data and AI",
+      "license": "Apache-2.0",
+      "stars": 38546,
+      "pushed": "2026-12-18",
+      "score": 99.2,
+      "revision": "cda82fc853026cda5cfac488ea6d931cf5c89859",
+      "scripts": [],
+      "requirements": ""
+    },
+    {
+      "name": "aeon",
+      "repo": "K-Dense-AI/scientific-agent-skills",
+      "path": "skills/aeon/SKILL.md",
+      "description": "This skill should be used for time series machine learning tasks including classification, regression, clustering, forecasting, anomaly detection, segmentation, and similarity search. Use when working with temporal data, sequential patterns, or time-indexed observations requiring specialized algorithms beyond standard ML approaches. Particularly suited for univariate and multivariate time series analysis with scikit-learn compatible APIs.",
+      "category": "Data and AI",
+      "license": "MIT",
+      "stars": 61381,
+      "pushed": "2026-12-21",
+      "score": 96.5,
+      "revision": "e4e38c16181e688f379e7fbe287a9fae882b447d",
+      "scripts": [],
+      "requirements": "Requires Python 3.11-3.14 and aeon 1.6.0. Optional stumpy for matrix profiles, TensorFlow for deep learning. Network needed only for installation and remote datasets/results."
+    },
+    {
+      "name": "brainstorming",
+      "repo": "obra/superpowers",
+      "path": "skills/brainstorming/SKILL.md",
+      "description": "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation).",
+      "category": "Planning and workflow",
+      "license": "MIT",
+      "stars": 342326,
+      "pushed": "2026-12-18",
+      "score": 79.0,
+      "revision": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "scripts": [
+        "scripts/helper.js",
+        "scripts/server.cjs",
+        "scripts/start-server.sh",
+        "scripts/stop-server.sh"
+      ],
+      "requirements": ""
+    }
+  ]
+}
