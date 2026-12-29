@@ -45,6 +45,32 @@ class LicenseTests(unittest.TestCase):
             with self.subTest(text=text[:15]), self.assertRaises(ValueError):
                 license_name(text)
 
+    def test_standard_notices_and_headings_preserve_complete_terms(self):
+        for notice in ("2020-2026 Example", "2020–2026 Example", "Example", "2026", ""):
+            text = "## " + self.mit.replace("2026 Maxwell Konnaris", notice)
+            self.assertEqual(license_name(text), "MIT")
+            with self.assertRaises(ValueError):
+                license_name(text.replace("free of charge", "for a fee"))
+        for notice in ("2026 Example", "[yyyy] Example", "2021-2026 Example"):
+            text = "# " + self.apache.replace("[yyyy] [name of copyright owner]", notice)
+            self.assertEqual(license_name(text), "Apache-2.0")
+            for changed in (text.replace("royalty-free", "royalty-bearing"),
+                            text.replace("WITHOUT WARRANTIES", "WITH WARRANTIES")):
+                with self.assertRaises(ValueError):
+                    license_name(changed)
+
+    def test_parent_directories_are_not_license_files(self):
+        (self.repo / "third_party").mkdir()
+        (self.src.parent / "license-auditor").mkdir()
+        (self.repo / "COPYING").write_text(self.mit)
+        (self.repo / "NOTICE").write_text("Notice")
+        spdx, files = check_license(self.src, self.repo)
+        self.assertEqual(spdx, "MIT")
+        self.assertEqual(set(files), {"LICENSE", "NOTICE"})
+        (self.repo / "LICENSES").mkdir()
+        with self.assertRaisesRegex(ValueError, "LICENSES"):
+            check_license(self.src, self.repo)
+
     def test_missing_ambiguous_or_conflicting(self):
         with self.assertRaisesRegex(ValueError, "missing license"):
             check_license(self.src, self.repo)

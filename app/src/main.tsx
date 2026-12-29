@@ -201,6 +201,219 @@ function Preview({ s }: { s: Skill }) {
     </details>
   );
 }
+type Scan = Pick<Skill, "commands" | "allowed_tools" | "unscanned">;
+
+function ScanDetails({ scan, warnings }: { scan: Scan; warnings: string[] }) {
+  return (
+    <>
+      {!!scan.allowed_tools?.length && (
+        <p>
+          <b>Allowed tools</b> · {scan.allowed_tools.join(", ")}
+        </p>
+      )}
+      {warnings.some((w) => w.includes("unrestricted Bash")) && (
+        <p className="notice warn">
+          <b>Unrestricted Bash is pre-approved.</b> This skill requests
+          permission to run any shell command without asking again.
+        </p>
+      )}
+      {!!scan.unscanned?.length && (
+        <div className="notice warn">
+          <b>Files not scanned</b>
+          <ul>
+            {scan.unscanned.map((f) => (
+              <li key={f}>
+                <code>{f}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
+function CommandWarning({
+  commands,
+  accepted,
+  onAccept,
+}: {
+  commands: Skill["commands"];
+  accepted?: boolean;
+  onAccept?: (accepted: boolean) => void;
+}) {
+  if (!commands?.length) return null;
+  return (
+    <div className="notice warn automatic">
+      <b>These commands can run automatically</b>
+      <p>
+        Your assistant may run these without another prompt. Review every
+        command.
+      </p>
+      {commands.map(({ file, kind, command }, i) => (
+        <div key={i}>
+          <small>
+            {file} · {kind}
+          </small>
+          <pre>{command}</pre>
+        </div>
+      ))}
+      {onAccept && (
+        <label>
+          <input
+            type="checkbox"
+            checked={accepted}
+            onChange={(e) => onAccept(e.target.checked)}
+          />
+          I approve these automatic commands
+        </label>
+      )}
+    </div>
+  );
+}
+
+type VerifiedFolder = Scan & {
+  repo: string;
+  path: string;
+  revision: string;
+  license: string;
+  files: string[];
+  scripts: string[];
+  warnings: string[];
+  token: string;
+  update: boolean;
+};
+
+function IndexInstall({
+  s,
+  agent,
+  done,
+}: {
+  s: Skill;
+  agent: string;
+  done: (inv: Inventory) => void;
+}) {
+  const [review, setReview] = useState<VerifiedFolder>();
+  const [accepted, setAccepted] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [failure, setFailure] = useState("");
+  if (
+    !/^[a-z0-9][a-z0-9-]{0,63}$/.test(s.name) ||
+    /^(con|nul|aux|prn|com[1-9]|lpt[1-9])$/i.test(s.name)
+  )
+    return <p>View only. This name cannot be used as an assistant folder.</p>;
+  if (!desktop || data.index.sample)
+    return (
+      <p>
+        Installing from the index requires the desktop edition with the full
+        index.
+      </p>
+    );
+  if (!targets[agent])
+    return <p>Choose Codex, Claude Code or Cursor to check this folder.</p>;
+  async function proceed() {
+    setWaiting(true);
+    try {
+      if (review) {
+        done(
+          await api("install-index", {
+            agent,
+            token: review.token,
+            confirmed: true,
+            commandsConfirmed: accepted,
+          }),
+        );
+      } else {
+        setReview(await api("review-index", { agent, id: s.id }));
+      }
+    } catch (e) {
+      setFailure((e as Error).message);
+    } finally {
+      setWaiting(false);
+    }
+  }
+  if (failure)
+    return (
+      <div role="alert" className="notice warn">
+        <b>Installation blocked</b>
+        <p>{failure}</p>
+        <a href={safeLink(s.link)} target="_blank" rel="noreferrer">
+          Inspect the pinned source ↗
+        </a>
+      </div>
+    );
+  return (
+    <section className="review">
+      {review ? (
+        <>
+          <h4>
+            Review {review.update ? "update" : "installation"} for {agent}
+          </h4>
+          <p>
+            {review.repo} · {review.path}
+          </p>
+          <p>
+            Commit <code>{review.revision}</code>
+          </p>
+          <p>Verified license · {review.license}</p>
+          <p>
+            Destination{" "}
+            <code>
+              {targets[agent]}/{s.name}
+            </code>
+          </p>
+          <b>Files ({review.files.length})</b>
+          <ul>
+            {review.files.map((f) => (
+              <li key={f}>
+                <code>{f}</code>
+              </li>
+            ))}
+          </ul>
+          <b>Scripts</b>
+          <p>{review.scripts.join(", ") || "None detected"}</p>
+          <ScanDetails scan={review} warnings={review.warnings} />
+          <b>Warnings</b>
+          {review.warnings.length ? (
+            review.warnings.map((w) => <p key={w}>{w}</p>)
+          ) : (
+            <p>None reported</p>
+          )}
+          <p className="notice warn">
+            Passing these checks does not prove this skill is safe. Read the
+            source before confirming.
+          </p>
+          <CommandWarning
+            commands={review.commands}
+            accepted={accepted}
+            onAccept={setAccepted}
+          />
+        </>
+      ) : (
+        <p>
+          Check the pinned folder and its license on GitHub. You can review the
+          files before confirming.
+        </p>
+      )}
+      <button
+        className="primary"
+        disabled={waiting || (!!review?.commands?.length && !accepted)}
+        onClick={proceed}
+      >
+        {waiting
+          ? review
+            ? "Applying…"
+            : "Checking files…"
+          : review
+            ? review.update
+              ? "Confirm update"
+              : "Confirm install"
+            : "Check files"}
+      </button>
+    </section>
+  );
+}
+
 function App({ initial }: { initial: Profile }) {
   const [p, setP] = useState(initial),
     [page, setPage] = useState(0),
@@ -228,6 +441,7 @@ function App({ initial }: { initial: Profile }) {
     [job, setJob] = useState(""),
     [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [commandsConfirmed, setCommandsConfirmed] = useState(false);
   const [title, setTitle] = useState(""),
     [chosen, setChosen] = useState<string[]>([]);
   const [trial, setTrial] = useState(""),
@@ -302,6 +516,15 @@ function App({ initial }: { initial: Profile }) {
   );
   const released = useMemo(() => rows.filter((s) => !s.candidate), [rows]);
   const get = (key: string) => released.find((s) => s.name === key)!;
+  const automatic =
+    job === "install"
+      ? batch.flatMap((name) =>
+          (get(name)?.commands ?? []).map((c) => ({
+            ...c,
+            file: name + "/" + c.file,
+          })),
+        )
+      : [];
   const saved = useMemo(() => {
     const ids = new Set(p.favorites);
     return rows.filter((s) => ids.has(s.id));
@@ -352,6 +575,7 @@ function App({ initial }: { initial: Profile }) {
     });
   }
   function review(names: string[], action = "install") {
+    setCommandsConfirmed(false);
     const list = [
       ...new Set(
         names.flatMap((n) =>
@@ -369,7 +593,11 @@ function App({ initial }: { initial: Profile }) {
   }
   async function apply() {
     await run(async () => {
-      const result = await api(job, { names: batch, agent: p.agent });
+      const source = inventory?.items.find((i) => i.name === batch[0])?.source;
+      const result =
+        job === "undo" && source
+          ? await api("undo-index", { name: batch[0], agent: p.agent, source })
+          : await api(job, { names: batch, agent: p.agent, commandsConfirmed });
       setInv(result);
       go(2);
       toast(
@@ -895,7 +1123,11 @@ function App({ initial }: { initial: Profile }) {
                     </h4>
                     {inventory.items.map((i) => (
                       <div className="row" key={i.name}>
-                        {get(i.name) ? (
+                        {i.source ? (
+                          <span>
+                            {i.name} · {i.source.repo}
+                          </span>
+                        ) : get(i.name) ? (
                           <button
                             className="link"
                             onClick={() => open(get(i.name))}
@@ -918,6 +1150,58 @@ function App({ initial }: { initial: Profile }) {
                         )}
                       </div>
                     ))}
+                    {inventory.missing?.map(({ name, receipt, source }) => {
+                      const skill = source
+                        ? indexed.find(
+                            (s) =>
+                              s.name === name &&
+                              s.repo.toLowerCase() ===
+                                source.repo.toLowerCase() &&
+                              s.path === source.path,
+                          )
+                        : get(name);
+                      return (
+                        <div className="notice" key={name}>
+                          <b>{name} · Folder missing</b>
+                          <p>
+                            {source
+                              ? source.repo + "/" + source.path
+                              : "Reviewed package"}
+                          </p>
+                          <div className="wrap">
+                            {skill && (
+                              <button onClick={() => open(skill)}>
+                                Review reinstall
+                              </button>
+                            )}
+                            <button
+                              disabled={busy}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    "Clear the installation record and undo history for " +
+                                      name +
+                                      "? This leaves saved files on disk.",
+                                  )
+                                ) {
+                                  run(async () =>
+                                    setInv(
+                                      await api("clear-missing", {
+                                        agent: p.agent,
+                                        name,
+                                        receipt,
+                                      }),
+                                    ),
+                                  );
+                                }
+                              }}
+                            >
+                              Clear record
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                     <p className="hint">
                       An existing copy shares a folder name with a release. Same
                       files means a byte match. Only unchanged installations
@@ -1305,6 +1589,19 @@ function App({ initial }: { initial: Profile }) {
                 <b>{p.agent}</b> · {targets[p.agent]}
               </p>
               {batch.map((n) => {
+                const source = inventory?.items.find(
+                  (i) => i.name === n,
+                )?.source;
+                if (job === "undo" && source)
+                  return (
+                    <section className="review" key={n}>
+                      <b>{n}</b> · {source.repo}
+                      <p>{source.path}</p>
+                      <p>
+                        Installed commit <code>{source.revision}</code>
+                      </p>
+                    </section>
+                  );
                 const s = get(n);
                 return (
                   <section className="review" key={n}>
@@ -1323,12 +1620,22 @@ function App({ initial }: { initial: Profile }) {
                         {f}
                       </p>
                     ))}
+                    <ScanDetails scan={s} warnings={s.flags} />
                     <Preview s={s} />
                   </section>
                 );
               })}
+              <CommandWarning
+                commands={automatic}
+                accepted={commandsConfirmed}
+                onAccept={setCommandsConfirmed}
+              />
               <div className="wrap">
-                <button className="primary" disabled={busy} onClick={apply}>
+                <button
+                  className="primary"
+                  disabled={busy || (!!automatic.length && !commandsConfirmed)}
+                  onClick={apply}
+                >
                   {job === "undo"
                     ? "Confirm restore"
                     : "Install " +
@@ -1425,11 +1732,18 @@ function App({ initial }: { initial: Profile }) {
                         {p.favorites.includes(s.id) ? "Saved" : "Save"}
                       </button>
                     </div>
-                    <p className="notice warn">
-                      Third-party description and requirements. Review the
-                      pinned files and license before use. This entry is
-                      view-only.
-                    </p>
+                    <IndexInstall
+                      key={s.id}
+                      s={s}
+                      agent={p.agent}
+                      done={(result) => {
+                        setInv(result);
+                        go(2);
+                        toast(
+                          "Installed from the index. Reopen your assistant.",
+                        );
+                      }}
+                    />
                     <h4>Source and requirements</h4>
                     <code>{s.path}</code>
                     <p>
@@ -1556,6 +1870,18 @@ function App({ initial }: { initial: Profile }) {
                     <div className="notice warn">
                       Review only. The upstream folder and its license need
                       independent verification. No package was installed.
+                      {s.shortlistIndexId && desktop && (
+                        <button
+                          onClick={() => {
+                            const match = indexed.find(
+                              (item) => item.id === s.shortlistIndexId,
+                            );
+                            if (match) open(match);
+                          }}
+                        >
+                          Open pinned index entry
+                        </button>
+                      )}
                     </div>
                   )}
                   <div className="prompt">
@@ -1634,7 +1960,11 @@ function App({ initial }: { initial: Profile }) {
                       </p>
                     </>
                   ) : (
-                    <Preview key={s.id} s={s} />
+                    <>
+                      <ScanDetails scan={s} warnings={s.flags} />
+                      <CommandWarning commands={s.commands} />
+                      <Preview key={s.id} s={s} />
+                    </>
                   )}
                   {s.flags.length > 0 && (
                     <details>

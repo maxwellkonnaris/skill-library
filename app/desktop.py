@@ -13,14 +13,16 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 from manager import Manager
+from indexed import catalog_payload, entries
 from online import inspect_repo, refresh, repositories, latest_picks
 
 BUILD = Path(__file__).resolve().parent / "build"
 
 
 def serve(home, launch=True):
-    library = Manager(home, BUILD)
     page = (BUILD / "Skill-Finder.html").read_bytes()
+    command_skills = [row["name"] for row in catalog_payload(page)["rows"] if row.get("commands")]
+    library = Manager(home, BUILD, entries(page), command_skills)
     token = secrets.token_urlsafe(32)
     last = [time.monotonic()]
     stop = threading.Event()
@@ -85,8 +87,18 @@ def serve(home, launch=True):
                             value = True
                         elif op == "scan":
                             value = library.inventory(d["agent"])
+                        elif op == "review-index":
+                            value = library.review_index(d["agent"], d["id"])
+                        elif op == "install-index":
+                            value = library.install_index(
+                                d["agent"], d["token"], d.get("confirmed"), d.get("commandsConfirmed")
+                            )
+                        elif op == "clear-missing":
+                            value = library.clear_missing(d["agent"], d["name"], d["receipt"])
+                        elif op == "undo-index":
+                            value = library.undo_index(d["agent"], d["name"], d["source"])
                         elif op in ("install", "undo"):
-                            value = library.change(d["agent"], d["names"], op == "undo")
+                            value = library.change(d["agent"], d["names"], op == "undo", d.get("commandsConfirmed"))
                         elif op in ("quit", "ping"):
                             value = True
                         else:

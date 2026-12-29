@@ -2,11 +2,17 @@ import { gunzipSync, unzipSync, zipSync, strFromU8 } from "fflate";
 import { reconcileSources, type Skill, type Profile } from "./search.ts";
 export type Item = {
   name: string;
+  source?: { repo: string; path: string; revision: string } | null;
   status: string;
   undo: boolean;
   previous: boolean;
 };
-export type Inventory = { agent: string; folder: string; items: Item[] };
+export type Inventory = {
+  agent: string;
+  folder: string;
+  items: Item[];
+  missing?: { name: string; receipt: number; source: Item["source"] }[];
+};
 const embedded = JSON.parse(
   document.getElementById("catalog")!.textContent!,
 ) as {
