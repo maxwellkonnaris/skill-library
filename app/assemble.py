@@ -26,7 +26,7 @@ def read(path):
     return path.read_text(encoding="utf-8")
 
 
-def build_index():
+def build_index(*, require_full=False):
     pin = json.loads(read(APP / "index-source.json"))
     tag = pin["tag"]
     if not re.fullmatch(r"catalog-[0-9-]+", tag):
@@ -36,6 +36,8 @@ def build_index():
     mode = os.environ.get("SKILL_FINDER_INDEX", "auto")
     if mode not in ("auto", "sample", "full"):
         raise ValueError("SKILL_FINDER_INDEX must be auto, sample or full")
+    if require_full and mode == "sample":
+        raise ValueError("Release builds require the full index, not the offline sample")
     raw = None
     if mode != "sample":
         if cache.is_file():
@@ -45,7 +47,7 @@ def build_index():
                 with urllib.request.urlopen(url, timeout=30) as response:
                     raw = response.read(128 * 1024 * 1024)
             except OSError:
-                if mode == "full":
+                if require_full or mode == "full":
                     raise
                 print("Catalog unavailable. Building with the offline sample.", file=sys.stderr)
     if raw is None:
@@ -54,11 +56,25 @@ def build_index():
         if hashlib.sha256(raw).hexdigest() != pin["sha256"]:
             raise ValueError(f"SHA-256 mismatch for {tag}/catalog.json")
         index = compact(json.loads(raw))
+        if require_full and not index["rows"]:
+            raise ValueError("Release builds require a nonempty full index")
         if not cache.is_file():
             cache.write_bytes(raw)
     print(f"Embedding {len(index['rows'])} indexed skills from {index['date']}.")
     return dict(date=index["date"], sample=raw is None,
                 gzip=base64.b64encode(compress(index)).decode("ascii"))
+
+
+def verify_release_html():
+    # Inspect the file being packaged, even if a full catalog is also cached.
+    page = read(OUT / "Skill-Finder.html")
+    marker = '<script type="application/json" id="catalog">'
+    payload = page.partition(marker)[2].partition("</script>")[0]
+    index = json.loads(payload).get("index", {})
+    if index.get("sample") is not False:
+        raise ValueError("Release builds require the full index. Rebuild with npm run build:release.")
+    if index != build_index(require_full=True):
+        raise ValueError("The embedded index differs from the pinned release")
 
 
 def native_credits():
@@ -78,7 +94,7 @@ def native_credits():
     return "\n".join(notes)
 
 
-def generate():
+def generate(*, release=False):
     lock = check_library(ROOT)
     descriptions = json.loads(read(APP / "descriptions.json"))
     picks = json.loads(read(APP / "shortlist.json"))
@@ -99,13 +115,14 @@ def generate():
             files = z.namelist()
         packages[key] = base64.b64encode(buf.getvalue()).decode()
         repo = info.get("repo", "maxwellkonnaris/skill-library")
+        path = info.get("path", "skills/" + key).rstrip("/")
         link = (
             "https://github.com/"
             + repo
             + "/tree/"
             + info.get("commit", "main")
             + "/"
-            + info.get("path", "skills/" + key)
+            + path
         )
         meta = check["meta"]
         entries.append(
@@ -114,6 +131,7 @@ def generate():
                 name=key,
                 cat=info["category"],
                 repo=repo,
+                path=path + "/SKILL.md",
                 link=link,
                 license=info.get("license", "MIT"),
                 needs=str(meta.get("compatibility", "")),
@@ -157,7 +175,8 @@ def generate():
         + "\n"
         + native_credits(),
     )
-    data = json.dumps(dict(**catalog, packages=packages, index=build_index()), ensure_ascii=True).replace(
+    index = build_index(require_full=release)
+    data = json.dumps(dict(**catalog, packages=packages, index=index), ensure_ascii=True).replace(
         "<", r"\u003c"
     )
     js = read(OUT / "app.js").replace("</script", r"<\/script")
@@ -178,4 +197,13 @@ def generate():
 
 
 if __name__ == "__main__":
-    generate()
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--release", action="store_true")
+    parser.add_argument("--verify-release", action="store_true")
+    args = parser.parse_args()
+    if args.verify_release:
+        verify_release_html()
+    else:
+        generate(release=args.release)

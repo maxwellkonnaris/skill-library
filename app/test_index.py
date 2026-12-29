@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assemble
+import package_desktop
 
 
 class IndexTests(unittest.TestCase):
@@ -51,3 +52,39 @@ class IndexTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             assemble.build_index()
         self.assertFalse(list(self.out.iterdir()))
+
+    def test_release_build_never_falls_back(self):
+        self.fetch.side_effect = OSError("offline")
+        with self.assertRaises(OSError):
+            assemble.build_index(require_full=True)
+        with patch.dict(os.environ, SKILL_FINDER_INDEX="sample"), self.assertRaisesRegex(ValueError, "full index"):
+            assemble.build_index(require_full=True)
+
+    def test_packager_checks_embedded_index_before_creating_artifacts(self):
+        dest = self.out / "artifacts"
+        with patch.dict(os.environ, SKILL_FINDER_INDEX="sample"):
+            sample = assemble.build_index()
+        html = self.out / "Skill-Finder.html"
+        html.write_text('<script type="application/json" id="catalog">' +
+                        json.dumps({"index": sample}) + "</script>", encoding="utf-8")
+        with (
+            patch.object(sys, "argv", ["package_desktop.py", str(dest)]),
+            patch.object(package_desktop.subprocess, "run") as build,
+            self.assertRaisesRegex(ValueError, "full index"),
+        ):
+            package_desktop.main()
+        build.assert_not_called()
+        self.fetch.assert_not_called()
+        self.assertFalse(dest.exists())
+
+    def test_packager_rejects_a_relabelled_sample(self):
+        with patch.dict(os.environ, SKILL_FINDER_INDEX="sample"):
+            index = assemble.build_index()
+        index["sample"] = False
+        with (
+            patch.object(assemble, "read", return_value='<script type="application/json" id="catalog">' +
+                         json.dumps({"index": index}) + "</script>"),
+            patch.object(assemble, "build_index", return_value={**index, "gzip": "different"}),
+            self.assertRaisesRegex(ValueError, "differs"),
+        ):
+            assemble.verify_release_html()
