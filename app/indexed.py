@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 from manager import NAME
 from online import API, SLUG
-from common import CODE_EXT, SKIP, _TERMS, check_folder, check_license
+from common import CODE_EXT, SKIP, _TERMS, check_folder, check_license, parent_terms
 
 MAX_FILES = 100
 MAX_FILE = 2_000_000
@@ -22,9 +22,13 @@ SHA = re.compile("[0-9a-f]{40}")
 RESERVED = re.compile(r"(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)", re.I)
 
 
-def entries(page):
+def catalog_payload(page):
     marker = b'<script type="application/json" id="catalog">'
-    index = json.loads(page.partition(marker)[2].partition(b"</script>")[0])["index"]
+    return json.loads(page.partition(marker)[2].partition(b"</script>")[0])
+
+
+def entries(page):
+    index = catalog_payload(page)["index"]
     if index["sample"]:
         return {}
     rows = json.loads(gzip.decompress(base64.b64decode(index["gzip"])))["rows"]
@@ -65,7 +69,7 @@ def select_files(tree, skill):
         path = item["path"]
         posix = PurePosixPath(path)
         ancestor = posix == folder or posix in parents
-        terms = posix.parent in parents and _TERMS.match(posix.name)
+        terms = posix.parent in parents and parent_terms(posix.name, item["type"] == "tree")
         if not (path.startswith(prefix) or ancestor or terms):
             continue
         safe_path(path)
@@ -73,7 +77,9 @@ def select_files(tree, skill):
         if key in seen:
             raise ValueError(f"{path}: duplicate or case-colliding path")
         seen.add(key)
-        if item["type"] == "tree" and item["mode"] == "040000" and not terms:
+        if terms and item["type"] == "tree":
+            raise ValueError(f"{path}: additional license terms require review")
+        if item["type"] == "tree" and item["mode"] == "040000":
             continue
         if ancestor or item["type"] != "blob" or item["mode"] not in ("100644", "100755"):
             raise ValueError(f"{path}: symlink, submodule or unsupported entry")
@@ -148,4 +154,5 @@ def verify(row):
             raise ValueError(f"{skill}: name does not match the index")
         return files, dict(name=row["name"], repo=repo, path=skill, revision=revision,
                            license=license_id, files=sorted(files), scripts=sorted(scripts),
-                           warnings=result["warnings"])
+                           warnings=result["warnings"], commands=result["commands"],
+                           allowed_tools=result["allowed_tools"], unscanned=result["unscanned"])

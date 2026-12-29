@@ -104,6 +104,78 @@ def external_refs(text, file_dir, root):
     return out
 
 
+HIDDEN_CONTROL = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u206f\U000e0000-\U000e007f]")
+ZERO_WIDTH = re.compile(r"[\u00ad\u034f\u180e\u200b-\u200d\u2060-\u2064\ufeff]")
+AUTO_NETWORK = re.compile(
+    r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|ssh|scp|sftp|ftp|telnet|"
+    r"nc|ncat|netcat|socat|ping|nslookup|dig|rsync|gh|npx|socket|requests|httpx|urllib|"
+    r"fetch|axios|urlopen|aiohttp|WebClient|WebRequest|httpie|aws|az|gcloud|kubectl)\b|"
+    r"(?:https?|ftp|wss?)://|/dev/(?:tcp|udp)/|"
+    r"\bgit\s+(?:clone|fetch|pull|push|ls-remote|submodule)\b|"
+    r"\b(?:pip3?|npm|yarn|pnpm|uv)\s+(?:install|add|sync|exec)\b", re.I
+)
+AUTO_CREDENTIALS = re.compile(
+    r"(?:^|[/\s'\x22])\.(?:env|ssh|aws|netrc|npmrc|pypirc|git-credentials|kube|gnupg)\b|"
+    r"\b(?:printenv|env|keychain|keyring|secret-tool|security|pass|credentials?|getenv)\b|"
+    r"(?:token|password|passwd|secret|credential|api[_-]?key|private[_-]?key|access[_-]?key)|"
+    r"\b(?:os\.environ|process\.env|id_rsa|id_ed25519|ssh_auth_sock|github_pat)\b|"
+    r"\.config/(?:gh|gcloud)/|\.docker/config\.json|/etc/shadow|/proc/\S+/environ", re.I
+)
+
+
+def hook_commands(value, seen):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (dict, list)) and id(value) not in seen:
+        seen.add(id(value))
+        if isinstance(value, list):
+            for item in value:
+                yield from hook_commands(item, seen)
+        else:
+            for key, item in value.items():
+                if key not in {"type", "matcher", "timeout", "statusMessage", "description", "if", "async"}:
+                    yield from hook_commands(item, seen)
+
+
+def inspect_instructions(text, rel, result):
+    meta = parse_frontmatter(text) or {}
+    tools = meta.get("allowed-tools", [])
+    for item in tools if isinstance(tools, list) else [tools]:
+        result["allowed_tools"].append(str(item))
+        if re.search(r"(?:^|[\s,])Bash(?:\(\s*\*?\s*\))?(?=$|[\s,])", str(item), re.I):
+            result["warnings"].append(f"{rel}: allowed-tools pre-approves unrestricted Bash")
+
+    def add(kind, command):
+        result["commands"].append(dict(file=rel, kind=kind, command=command))
+        if HIDDEN_CONTROL.search(command):
+            result["errors"].append(f"{rel}: Unicode tag or bidirectional control in command")
+        clean = ZERO_WIDTH.sub("", command)
+        if clean != command:
+            result["warnings"].append(f"{rel}: zero-width characters in command")
+        blocks, _ = scan_text(clean, False, extra_blocks=FOLDER_BLOCKS)
+        if AUTO_NETWORK.search(clean):
+            blocks.append("network access")
+        if AUTO_CREDENTIALS.search(clean):
+            blocks.append("credential access")
+        if blocks:
+            result["errors"].append(f"{rel}: automatic {kind} blocked ({', '.join(blocks)}) — {command}")
+
+    if "hooks" in meta:
+        result["warnings"].append(f"{rel}: header defines hooks")
+        # Keep shell literals such as true and yes as strings in the review.
+        header = yaml.load(text[3:text.find("\n---", 3)], Loader=yaml.BaseLoader)
+        for command in hook_commands(header.get("hooks", meta["hooks"]), set()):
+            add("hook", command)
+    body = body_of(text)
+    for match in re.finditer(r"(?m)(?:^|[ \t])!`([^`\r\n]+)`", body):
+        add("inline command", match[1])
+    for match in re.finditer(r"(?ms)^[ \t]*`{3}!([^\n]*)\n(.*?)(?:^[ \t]*`{3}[ \t]*$|\Z)", body):
+        label, command = match.groups()
+        if label.strip() not in ("", "bash", "sh", "shell", "zsh", "powershell"):
+            command = label + "\n" + command
+        add("command block", command.removesuffix("\n"))
+
+
 def folder_text(path):
     """Read text regardless of suffix, distinguishing Unicode BOMs from binary NULs."""
     with open(path, "rb") as fh:
@@ -112,17 +184,17 @@ def folder_text(path):
             encoding = "utf-32"
         elif start.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
             encoding = "utf-16"
-        elif b"\0" in start and Path(path).suffix.lower() not in TEXT_EXT:
+        elif b"\0" in start and not start.startswith(b"#!") and Path(path).suffix.lower() not in TEXT_EXT:
             return None
         else:
-            encoding = "utf-8-sig"
+            encoding = "utf-8"
         return (start + fh.read()).decode(encoding, errors="replace")
 
 
 def check_folder(folder):
     """Check a skill folder on disk. Returns a dict with errors, warnings and basic facts."""
     folder = os.path.normpath(folder)
-    result = {"errors": [], "warnings": [], "meta": None, "lines": 0}
+    result = dict(errors=[], warnings=[], meta=None, lines=0, commands=[], allowed_tools=[], unscanned=[])
     skill_md = os.path.join(folder, "SKILL.md")
     if not os.path.isfile(skill_md):
         result["errors"].append("no SKILL.md")
@@ -137,15 +209,35 @@ def check_folder(folder):
 
     found_refs, found_warns = set(), set()
     for dirpath, dirnames, filenames in os.walk(folder):
-        dirnames[:] = [d for d in dirnames if d not in {".git", "__pycache__", "node_modules"}]
+        for directory in list(dirnames):
+            child = Path(dirpath) / directory
+            if directory in SKIP:
+                dirnames.remove(directory)
+                result["unscanned"].extend(
+                    os.path.relpath(p, folder) for p in child.rglob("*") if p.is_file()
+                )
+            elif directory == ".claude":
+                found_warns.add(f"{os.path.relpath(child, folder)}/ contains assistant configuration")
         for fname in filenames:
             path = os.path.join(dirpath, fname)
+            rel = os.path.relpath(path, folder)
+            if fname == ".mcp.json":
+                found_warns.add(f"{rel} can configure MCP servers")
+            if fname == "SKILL.md" and path != skill_md:
+                found_warns.add(f"{rel} defines a nested skill")
             content = folder_text(path)
             if content is None:
+                result["unscanned"].append(rel)
                 continue
-            rel = os.path.relpath(path, folder)
+            if HIDDEN_CONTROL.search(content):
+                result["errors"].append(f"{rel}: Unicode tag or bidirectional control character")
+            if ZERO_WIDTH.search(content):
+                found_warns.add(f"{rel} contains zero-width characters, removed for scanning")
+                content = ZERO_WIDTH.sub("", content)
+            if fname == "SKILL.md":
+                inspect_instructions(content.replace("\r\n", "\n"), rel, result)
             ext = Path(fname).suffix.lower()
-            is_code = ext in CODE_EXT or (not ext and content.startswith("#!"))
+            is_code = ext in CODE_EXT or content.startswith("#!")
             blocks, warns = scan_text(content, is_code, extra_blocks=FOLDER_BLOCKS)
             for b in blocks:
                 result["errors"].append(f"{rel}: {b}")
@@ -156,6 +248,7 @@ def check_folder(folder):
     if found_refs:
         result["warnings"].append("refers to files outside its folder: " + "; ".join(sorted(found_refs)))
     result["warnings"] += sorted(found_warns)
+    result["unscanned"].sort()
     return result
 
 
@@ -184,16 +277,27 @@ def license_name(text):
     def fingerprint(s):
         return hashlib.sha256(" ".join(s.split()).encode()).hexdigest()
 
-    mit = re.fullmatch(r"MIT License\s+Copyright \(c\) [0-9]{4} [^\r\n]+\s+(Permission is hereby .*)",
-                       text.strip(), re.DOTALL)
+    text = re.sub(r"^#{1,6}[ \t]+", "", text.strip())
+    mit = re.fullmatch(r"MIT License\s+Copyright \(c\)[^\r\n]*\s+(Permission is hereby .*)",
+                       text, re.DOTALL)
     if mit and fingerprint(mit[1]) == "fe2a9817987f862eaced948f0468c7f51d2fedfc48c5c505b246a49a3870e9a5":
         return "MIT"
-    if fingerprint(text) == "0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645":
+    terms, marker, appendix = text.partition("APPENDIX: How to apply the Apache License to your work.")
+    if marker:
+        appendix = re.sub(
+            r"(?m)^[ \t]*Copyright (?:\(c\) )?(?:\[yyyy\]|\d{4}(?:[-–]\d{4})?)[ \t]+[^\r\n]+",
+            "Copyright [yyyy] [name of copyright owner]", appendix, count=1,
+        )
+    if fingerprint(terms + marker + appendix) == "0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645":
         return "Apache-2.0"
     raise ValueError("unrecognized or modified license terms; review before redistribution")
 
 
 _TERMS = re.compile(r"^(licen[cs]es?|copying|notice|copyright|third[-_]party)(?:$|[._-])", re.I)
+
+
+def parent_terms(name, directory):
+    return name.casefold() == "licenses" if directory else bool(_TERMS.match(name))
 
 
 def check_license(folder, upstream=None):
@@ -208,7 +312,7 @@ def check_license(folder, upstream=None):
         if current.is_symlink():
             raise ValueError("symlink in upstream path")
         current = current.parent
-        terms.extend(p for p in current.iterdir() if _TERMS.match(p.name))
+        terms.extend(p for p in current.iterdir() if parent_terms(p.name, not p.is_symlink() and p.is_dir()))
     if root.is_symlink() or not folder.is_dir():
         raise ValueError("missing or linked skill directory")
     for parent, dirs, files in os.walk(folder):
