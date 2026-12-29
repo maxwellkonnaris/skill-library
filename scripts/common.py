@@ -1,5 +1,6 @@
 """Shared checks used by sync.py and discover.py."""
 
+import codecs
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ from pathlib import Path
 import yaml
 
 CODE_EXT = {".py", ".sh", ".bash", ".js", ".cjs", ".mjs", ".ts", ".rb", ".pl", ".ps1", ".r", ".R"}
+TEXT_EXT = CODE_EXT | {".md", ".txt", ".yaml", ".yml", ".json", ".html"}
 
 # Patterns that stop a skill from being copied or listed.
 BLOCK_CODE = [
@@ -21,6 +23,11 @@ BLOCK_TEXT = [
     (r"ignore (all |any )?(previous|prior|above) instructions", "prompt injection phrase"),
     (r"disregard (the |your )?(system|previous|prior) (prompt|instructions)", "prompt injection phrase"),
     (r"do not (tell|inform|show) the user", "hides actions from the user"),
+]
+# Folder checks can evolve independently of the catalog's cached evaluation version.
+FOLDER_BLOCKS = [
+    (r"\b(?:ba|z)?sh\s+<\(\s*(?:curl|wget)\b", "runs a download via process substitution"),
+    (r"""\bPath\.home\(\s*\)\s*/\s*['"]\.ssh(?:/|['"])""", "reads SSH keys"),
 ]
 # Patterns that are allowed but reported, so you know what a skill's scripts do.
 WARN_CODE = [
@@ -69,10 +76,10 @@ def header_problems(meta):
     return problems
 
 
-def scan_text(text, is_code):
+def scan_text(text, is_code, *, extra_blocks=()):
     """Return (blocks, warnings) found in one file's text."""
     blocks, warns = [], []
-    for pattern, label in BLOCK_TEXT + (BLOCK_CODE if is_code else []):
+    for pattern, label in (*BLOCK_TEXT, *BLOCK_CODE, *extra_blocks):
         if re.search(pattern, text, re.IGNORECASE):
             blocks.append(label)
     if is_code:
@@ -90,6 +97,21 @@ def external_refs(text, file_dir, root):
         if not (target == root or target.startswith(root + os.sep)):
             out.append(ref)
     return out
+
+
+def folder_text(path):
+    """Read text regardless of suffix, distinguishing Unicode BOMs from binary NULs."""
+    with open(path, "rb") as fh:
+        start = fh.read(8192)
+        if start.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+            encoding = "utf-32"
+        elif start.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            encoding = "utf-16"
+        elif b"\0" in start and Path(path).suffix.lower() not in TEXT_EXT:
+            return None
+        else:
+            encoding = "utf-8-sig"
+        return (start + fh.read()).decode(encoding, errors="replace")
 
 
 def check_folder(folder):
@@ -113,13 +135,13 @@ def check_folder(folder):
         dirnames[:] = [d for d in dirnames if d not in {".git", "__pycache__", "node_modules"}]
         for fname in filenames:
             path = os.path.join(dirpath, fname)
-            ext = os.path.splitext(fname)[1]
-            if ext not in CODE_EXT | {".md", ".txt", ".yaml", ".yml", ".json", ".html"}:
+            content = folder_text(path)
+            if content is None:
                 continue
-            with open(path, encoding="utf-8", errors="replace") as fh:
-                content = fh.read()
             rel = os.path.relpath(path, folder)
-            blocks, warns = scan_text(content, ext in CODE_EXT)
+            ext = Path(fname).suffix.lower()
+            is_code = ext in CODE_EXT or (not ext and content.startswith("#!"))
+            blocks, warns = scan_text(content, is_code, extra_blocks=FOLDER_BLOCKS)
             for b in blocks:
                 result["errors"].append(f"{rel}: {b}")
             for w in warns:
