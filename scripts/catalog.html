@@ -19,25 +19,26 @@
 <p>Ranked results exclude unread, flagged, archived and incomplete entries, and entries with unclear repository licensing. Switch to all records to inspect exclusions. Matching file bundles share a representative. This does not identify the original author. Category labels are keyword estimates.</p>
 <p id="coverage"></p></details>
 <div class="filters">
-<input id="q" aria-label="Search skills" type="search" placeholder="Search skills, topics or repositories">
+<input id="q" aria-label="Search skills" type="search" placeholder="Search by skill name or describe a task">
 <select id="cat" aria-label="Category"><option value="">All categories</option></select>
 <select id="status" aria-label="Review status"><option value="ranked">Ranked</option><option value="all">All records</option></select>
 <select id="sort" aria-label="Sort by"><option value="relevance">Best match</option><option value="score">Review score</option><option value="pushed">Latest repo push</option><option value="first_seen">First seen</option><option value="name">Name A–Z</option><option value="stars">Repo stars</option></select>
 </div>
-<div class="line"><span id="count" aria-live="polite"></span><label><input type="checkbox" id="copies"> Include duplicate bundles</label></div>
+<div class="line"><span id="count" aria-live="polite"></span><label><input type="checkbox" id="copies"> Show all versions and duplicate bundles separately</label></div>
 <div id="rows"></div><div class="foot"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div>
 <p id="error"></p>
 </main>
 <script id="data" type="application/octet-stream">__GZIP__</script>
-<script>
-"use strict";
+<script type="module">
+/* RANKING */
+const {rank}=createRanker(__SEARCH_TERMS__);
 const $=id=>document.getElementById(id), fmt=n=>n.toLocaleString("en-US");
 function el(parent,tag,text,cls){
  const node=document.createElement(tag);if(cls)node.className=cls;
  if(text!=null)node.textContent=text;parent.append(node);return node;
 }
-function entry(r){
- const card=el($("rows"),"article"), score=el(card,"div",r.score??"—","score");
+function entry(r,parent,versions=[]){
+ const card=el(parent,"article"), score=el(card,"div",r.score??"—","score");
  el(score,"small",r.score==null?"unrated":"/ 100");
  const main=el(card,"div");el(main,"h2",r.name);
  el(main,"div",[r.repo,r.category,r.license,r.status,r.copies>1?fmt(r.copies)+" copies":""].filter(Boolean).join(" · "),"meta");
@@ -58,6 +59,15 @@ function entry(r){
  if(!r.benchmark.length)el(panel,"p","Task performance untested.");
  for(const b of r.benchmark)el(panel,"p",b.model+" · "+b.tasks+" tasks · "+b.wins+" wins and "+b.losses+" losses across "+b.pairs+" pairs");
  if(r.source.startsWith("https://github.com/")){const a=el(panel,"a","Inspect "+r.path+" on GitHub ↗");a.href=r.source;a.target="_blank";a.rel="noopener noreferrer";}
+ if(versions.length){
+  const more=el(main,"details");
+  el(more,"summary",fmt(versions.length)+" other matching "+(versions.length===1?"version":"versions"));
+  more.ontoggle=()=>{
+   if(!more.open)return;
+   more.ontoggle=null;
+   for(const version of versions)entry(version,more);
+  };
+ }
 }
 async function start(){
  const encoded=atob($("data").textContent.trim());
@@ -73,25 +83,28 @@ async function start(){
  let page=0,hits=[],size=20;
  function render(){
   const total=Math.max(1,Math.ceil(hits.length/size));
-  $("rows").replaceChildren();hits.slice(page*size,(page+1)*size).forEach(entry);
+  $("rows").replaceChildren();
+  for(const {row,versions} of hits.slice(page*size,(page+1)*size))entry(row,$("rows"),versions);
   if(!hits.length)el($("rows"),"section","No matches. Try fewer terms or include all records.");
   $("count").textContent=fmt(hits.length)+" results";
   $("page").textContent="Page "+(page+1)+" of "+fmt(total);$("prev").disabled=page===0;$("next").disabled=page+1>=total;
  }
  function update(){
-  const terms=$("q").value.toLowerCase().replace(/[-_]+/g," ").trim().split(/\s+/), sort=$("sort").value;
-  const cat=$("cat").value,status=$("status").value,copies=$("copies").checked;
-  hits=skills.filter(r=>{
-   if((status!=="all"&&status!==r.status)||(cat&&cat!==r.category)||(!copies&&r.representative&&r.representative!==r.id))return false;
-   const text=[r.name,r.description,r.id,r.category,r.license].join(" ").toLowerCase().replace(/[-_]+/g," ");
-   return terms.every(t=>text.includes(t));});
-  const phrase=terms.join(" ");
-  function priority(r){
-   const name=r.name.toLowerCase().replace(/[-_]+/g," ");
-   return name===phrase?0:name.includes(phrase)?1:terms.every(t=>name.includes(t))?2:r.description.toLowerCase().includes(phrase)?3:r.category.toLowerCase().includes(phrase)?4:5;
+  const sort=$("sort").value, cat=$("cat").value,status=$("status").value,copies=$("copies").checked;
+  const rows=skills.filter(r=>(status==="all"||status===r.status)&&(!cat||cat===r.category)&&
+   (copies||!r.representative||r.representative===r.id));
+  hits=rank(rows,$("q").value);
+  if(sort!=="relevance")hits.sort(({row:a},{row:b})=>sort==="name"?a.name.localeCompare(b.name):
+   sort==="score"?(b.score??-1)-(a.score??-1):sort==="stars"?b.stars-a.stars:b[sort].localeCompare(a[sort]));
+  if(!copies){
+   const groups=new Map();
+   for(const {row} of hits){
+    const key=row.name.toLowerCase();
+    if(groups.has(key))groups.get(key).versions.push(row);
+    else groups.set(key,{row,versions:[]});
+   }
+   hits=[...groups.values()];
   }
-  if(sort==="relevance"){if(phrase)hits.sort((a,b)=>priority(a)-priority(b));}
-  else if(sort!=="score")hits.sort((a,b)=>sort==="name"?a.name.localeCompare(b.name):sort==="stars"?b.stars-a.stars:b[sort].localeCompare(a[sort]));
   page=0;render();
  }
  for(const id of ["q","cat","status","sort","copies"])$(id).oninput=update;

@@ -4,6 +4,33 @@ import { readFileSync } from "node:fs";
 import { ranked } from "./src/search.ts";
 const { rows } = JSON.parse(readFileSync("build/catalog.json", "utf8"));
 const profile = { topics: "", interests: [], favorites: [], ratings: {} };
+const fixture = JSON.parse(readFileSync("../tests/search_cases.json", "utf8"));
+const sample = fixture.rows.map(({ name, description, score }, i) => ({
+  id: String(i),
+  name,
+  desc: description,
+  title: "",
+  tags: "",
+  cat: "",
+  score,
+}));
+for (const { query, expected } of fixture.cases)
+  test("index sample · " + query, () => {
+    const names = ranked(sample, query, profile, [])
+      .slice(0, 5)
+      .map(({ s }) => s.name);
+    assert(
+      names.some((name) => new RegExp(expected).test(name)),
+      names.join(", "),
+    );
+  });
+test("literal skill name outranks natural language alternatives", () => {
+  assert.equal(
+    ranked(rows, "review-code", profile, [])[0].s.name,
+    "review-code",
+  );
+  assert.equal(ranked(sample, "zqxvflorb", profile, []).length, 0);
+});
 for (const [query, name] of Object.entries({
   "How many participants do I need?": "statistical-power",
   "review a manuscript": "peer-review",

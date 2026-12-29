@@ -1,5 +1,5 @@
 import { chromium } from "@playwright/test";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { readFileSync, mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +23,56 @@ const query = (text) => page.getByRole("searchbox").fill(text);
 let child;
 try {
   await page.context().setOffline(true);
+  const fixture = JSON.parse(
+    readFileSync("../tests/search_cases.json", "utf8"),
+  );
+  const indexPage = join(home, "index.html");
+  execFileSync(
+    process.env.PYTHON || "python",
+    [
+      "-c",
+      `
+import base64, gzip, json, sys
+from pathlib import Path
+sys.path.insert(0, "../scripts")
+from catalog import catalog_page
+rows = json.load(sys.stdin)
+skills = [dict(r, id=str(i), status="ranked", repo="sample", category="Other", license="MIT",
+               stars=0, first_seen="", benchmark=[], source="") for i,r in enumerate(rows)]
+summary = dict(generated="2026-12-22",status={},paths=len(rows),ranked_distinct=len(rows),
+               inspected=1,assessed=len(rows),repositories=1,queued=0,repository_errors=0,benchmarked=0)
+bundle = gzip.compress(json.dumps(dict(skills=skills,summary=summary)).encode())
+Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),encoding="utf8")
+`,
+      indexPage,
+    ],
+    { input: JSON.stringify(fixture.rows) },
+  );
+  await page.goto(pathToFileURL(indexPage).href);
+  await page.waitForSelector("#rows article");
+  const headings = page.locator("#rows > article > div > h2");
+  for (const { query: text, expected } of fixture.cases) {
+    await query(text);
+    const names = (await headings.allTextContents()).slice(0, 5);
+    assert(
+      names.some((name) => new RegExp(expected).test(name)),
+      text + " · " + names.join(", "),
+    );
+  }
+  await query("power-analysis");
+  assert.equal(await headings.first().innerText(), "power-analysis");
+  await page.getByText("1 other matching version", { exact: true }).click();
+  await page.locator("#rows article article").getByText(/FPGA/).waitFor();
+  await page.check("#copies");
+  assert.equal(
+    (await headings.allTextContents()).filter(
+      (name) => name === "power-analysis",
+    ).length,
+    2,
+  );
+  await query("zqxvflorb");
+  assert.equal(await headings.count(), 0);
+  console.log("Offline index search cases and expandable versions OK");
   await page.goto(pathToFileURL(resolve("build/Skill-Finder.html")).href);
   await page.waitForSelector("article");
   assert.equal(await page.locator("article").count(), 30);

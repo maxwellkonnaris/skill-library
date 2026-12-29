@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
+import ranking
 
 from common import CODE_EXT, body_of, header_problems, parse_frontmatter, scan_text
 from discover import API, RAW, LINK, NOT_REPOS, relevance, tool_specific
@@ -544,38 +545,32 @@ def snapshot(db):
 
 
 def search(data, query="", status="ranked", category="", copies=False, limit=20, offset=0):
-    terms = re.sub("[-_]+", " ", query.lower()).split()
-    phrase = " ".join(terms)
-
-    def priority(r):
-        name = re.sub("[-_]+", " ", r["name"].lower())
-        if name == phrase:
-            return 0
-        if phrase in name:
-            return 1
-        if all(t in name for t in terms):
-            return 2
-        if phrase in r["description"].lower():
-            return 3
-        if phrase in r["category"].lower():
-            return 4
-        return 5
-
-    def match(r):
-        if status != "all" and r["status"] != status:
-            return False
-        if category and r["category"] != category:
-            return False
-        if not copies and r.get("representative", r["id"]) != r["id"]:
-            return False
-        text = " ".join(r[k] for k in ("name", "description", "id", "category", "license")).lower()
-        text = re.sub("[-_]+", " ", text)
-        return all(t in text for t in terms)
-
-    hits = [r for r in data["skills"] if match(r)]
-    if terms:
-        hits.sort(key=priority)
+    eligible = [
+        r
+        for r in data["skills"]
+        if (status == "all" or r["status"] == status)
+        and (not category or r["category"] == category)
+        and (copies or r.get("representative", r["id"]) == r["id"])
+    ]
+    hits = ranking.rank(eligible, query)
+    if not copies:
+        groups = {}
+        for row in hits:
+            key = row["name"].lower()
+            if key in groups:
+                groups[key].setdefault("versions", []).append(row)
+            else:
+                groups[key] = row.copy()
+        hits = list(groups.values())
     return dict(total=len(hits), offset=offset, skills=hits[offset : offset + limit])
+
+
+def catalog_page(bundle):
+    def read(name):
+        return Path(__file__).with_name(name).read_text(encoding="utf8")
+
+    page = read("catalog.html").replace("/* RANKING */", read("ranking.mjs"))
+    return page.replace("__SEARCH_TERMS__", read("search_terms.json")).replace("__GZIP__", bundle)
 
 
 def cell(value):
@@ -622,8 +617,7 @@ def export(db, directory):
     bundle = base64.b64encode(
         gzip.compress((directory / "catalog.json").read_bytes(), compresslevel=5, mtime=0)
     ).decode()
-    page = Path(__file__).with_name("catalog.html").read_text(encoding="utf8")
-    (directory / "Skill-Catalog.html").write_text(page.replace("__GZIP__", bundle), encoding="utf8")
+    (directory / "Skill-Catalog.html").write_text(catalog_page(bundle), encoding="utf8")
     with (directory / "SHA256SUMS").open("x") as file:
         for path in sorted(directory.iterdir()):
             if path.name != "SHA256SUMS":

@@ -1,0 +1,27 @@
+{
+  "stop": "a an the my our i we you us me do does is are am need want help please how many what why whose should can could would like this that in on of for to into with from about and at make turn write use",
+  "stems": {
+    "analyses": "analysis", "analyzing": "analyze", "analysing": "analyze", "analyse": "analyze",
+    "hypotheses": "hypothesis", "studies": "study", "citing": "citation",
+    "verifying": "verify", "verifier": "verify", "checking": "check",
+    "summarizer": "summary", "summarize": "summary", "summaries": "summary",
+    "reviewing": "review", "reviewer": "review", "designing": "design", "experimental": "experiment",
+    "planning": "plan", "failing": "fail", "failure": "fail", "fixing": "fix",
+    "cleaning": "clean", "cleaner": "clean", "debugging": "debug"
+  },
+  "phrases": {
+    "how many participants": "sample size",
+    "how many subjects": "sample size",
+    "how many people": "sample size",
+    "power analysis": "statistical power analysis sample size",
+    "pull request": "code review pull request",
+    "review code": "code review pull request",
+    "review manuscript": "peer review manuscript",
+    "check citation": "verify citation",
+    "fail test": "debug test",
+    "messy data": "clean data",
+    "regression result": "statistical regression model",
+    "figure paper": "scientific figure",
+    "notes into slides": "slides"
+  }
+}
