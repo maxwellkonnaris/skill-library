@@ -308,6 +308,27 @@ class LicenseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "disagree"):
             check_library(self.root)
 
+    def test_index_exception_does_not_reach_sync_library_or_release(self):
+        (self.repo / "LICENSE").write_text(self.mit)
+        self.run_sync()
+        before = (self.dest / "SKILL.md").read_bytes()
+        changed = before.replace(b"name:", b"license: BSD-3-Clause\nname:")
+        (self.src / "SKILL.md").write_bytes(changed)
+        self.run_sync("def")
+        self.assertEqual((self.dest / "SKILL.md").read_bytes(), before)
+        self.assertIn("license conflicts with MIT", (self.root / "reports/sync-report.md").read_text())
+        (self.dest / "SKILL.md").write_bytes(changed)
+        with self.assertRaisesRegex(ValueError, "license conflicts with MIT"):
+            check_library(self.root)
+        scripts = self.root / "scripts"
+        scripts.mkdir()
+        for name in ("common.py", "build_release.py"):
+            shutil.copy(ROOT / "scripts" / name, scripts)
+        result = subprocess.run([sys.executable, str(scripts / "build_release.py"), "--check"],
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("license conflicts with MIT", result.stderr)
+
     def test_build_rejects_drift_before_writing(self):
         (self.repo / "LICENSE").write_text(self.mit)
         self.run_sync()

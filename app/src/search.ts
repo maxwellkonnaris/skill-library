@@ -12,6 +12,8 @@ export type Skill = {
   repo: string;
   link: string;
   license: string;
+  header_license?: string;
+  license_review?: boolean;
   needs?: string;
   scripts?: string[];
   flags: string[];

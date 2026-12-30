@@ -91,7 +91,8 @@ def serve(home, launch=True):
                             value = library.review_index(d["agent"], d["id"])
                         elif op == "install-index":
                             value = library.install_index(
-                                d["agent"], d["token"], d.get("confirmed"), d.get("commandsConfirmed")
+                                d["agent"], d["token"], d.get("confirmed"), d.get("commandsConfirmed"),
+                                d.get("licenseConfirmed"),
                             )
                         elif op == "clear-missing":
                             value = library.clear_missing(d["agent"], d["name"], d["receipt"])

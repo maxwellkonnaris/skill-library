@@ -228,13 +228,13 @@ def check_folder(folder):
             if directory in SKIP:
                 dirnames.remove(directory)
                 result["unscanned"].extend(
-                    os.path.relpath(p, folder) for p in child.rglob("*") if p.is_file()
+                    p.relative_to(folder).as_posix() for p in child.rglob("*") if p.is_file()
                 )
             elif directory == ".claude":
-                found_warns.add(f"{os.path.relpath(child, folder)}/ contains assistant configuration")
+                found_warns.add(f"{child.relative_to(folder).as_posix()}/ contains assistant configuration")
         for fname in filenames:
             path = os.path.join(dirpath, fname)
-            rel = os.path.relpath(path, folder)
+            rel = Path(path).relative_to(folder).as_posix()
             if fname == ".mcp.json":
                 found_warns.add(f"{rel} can configure MCP servers")
             if fname == "SKILL.md" and path != skill_md:
@@ -315,8 +315,8 @@ def parent_terms(name, directory):
     return name.casefold() == "licenses" if directory else bool(_TERMS.match(name))
 
 
-def check_license(folder, upstream=None):
-    """Return the license ID and notices to inherit from the upstream directory tree."""
+def _license_files(folder, upstream):
+    """Check all terms before applying the caller's header policy."""
     folder = Path(folder).absolute()
     root = Path(upstream).absolute() if upstream else folder
     if not folder.is_relative_to(root) or ".." in folder.parts:
@@ -355,7 +355,7 @@ def check_license(folder, upstream=None):
             try:
                 licenses[path.parent] = (path, license_name(path.read_text(encoding="utf-8")))
             except ValueError as exc:
-                raise ValueError(f"{path.relative_to(root)}: {exc}") from exc
+                raise ValueError(f"{path.relative_to(root).as_posix()}: {exc}") from exc
         elif kind == "notice" and notice is None:
             notice = path
         else:
@@ -366,9 +366,6 @@ def check_license(folder, upstream=None):
     header = parse_frontmatter((folder / "SKILL.md").read_text(encoding="utf-8"))
     if not header:
         raise ValueError("invalid SKILL.md header")
-    declared = header.get("license")
-    if declared is not None and str(declared).lower() not in {spdx.lower(), spdx.lower() + " license"}:
-        raise ValueError(f"SKILL.md license conflicts with {spdx}")
     inherited = {}
     if closest.parent != folder:
         inherited["LICENSE"] = closest
@@ -383,7 +380,51 @@ def check_license(folder, upstream=None):
             name = f"THIRD_PARTY_NOTICES-{number}{path.suffix}"
         inherited[name] = path
         occupied.add(name.casefold())
+    return spdx, inherited, header
+
+
+def check_license(folder, upstream=None):
+    """Strict policy for sync, library checks and release builds."""
+    spdx, inherited, header = _license_files(folder, upstream)
+    declared = header.get("license")
+    if declared is not None and str(declared).lower() not in {spdx.lower(), spdx.lower() + " license"}:
+        raise ValueError(f"SKILL.md license conflicts with {spdx}")
     return spdx, inherited
+
+
+_INDEX_HEADERS = {
+    "MIT": r"MIT",
+    "ISC": r"ISC",
+    "Apache-2.0": r"Apache(?:-2\.0| (?:License,? )?(?:Version )?2\.0)",
+    "BSD-2-Clause": r"BSD[- ]2[- ]Clause|2[- ]Clause BSD",
+    "BSD-3-Clause": r"BSD[- ]3[- ]Clause|3[- ]Clause BSD",
+}
+
+
+def index_license_fields(repo_license, declared):
+    """Return a bounded display label and a refusal flag. Never match a clipped prefix."""
+    if declared is None:
+        return {"header_license": "", "license_review": False}
+    if isinstance(declared, str) and len(declared) < 120:
+        for name, pattern in _INDEX_HEADERS.items():
+            if re.fullmatch(f"(?:{pattern})(?: License)?", declared.strip(" "), re.I | re.ASCII):
+                return {"header_license": "" if name == repo_license else name, "license_review": False}
+    raw = declared if isinstance(declared, str) else "Invalid license value"
+    label = "".join(c if c.isprintable() else "�" for c in raw[:119]).strip()
+    if len(raw) >= 120:
+        label += "…"
+    return {"header_license": label or "Empty license value", "license_review": True}
+
+
+def check_index_license(folder, upstream):
+    spdx, inherited, header = _license_files(folder, upstream)
+    if "license" not in header:
+        return spdx, inherited, ""
+    fields = index_license_fields(spdx, header["license"] if header["license"] is not None else "")
+    label = fields["header_license"]
+    if fields["license_review"]:
+        raise ValueError(f"Repository license: {spdx}. Skill header: {label}. License needs review.")
+    return spdx, inherited, label
 
 
 def check_library(root):

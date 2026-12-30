@@ -51,8 +51,10 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
     {
       input: JSON.stringify([
         ...fixture.rows,
-        { name: "gibberish", description: "quasar blorb", score: 100, value: 0 },
+        { name: "gibberish", description: "quasar blorb", score: 100, value: 0,
+          header_license: "<img src=x>", license_review: true },
         { name: "observatory", description: "quasar spectra", score: 1, value: 80,
+          header_license: "BSD-3-Clause",
           value_reasons: "Repository in 3 curated lists", path: "sky/SKILL.md" },
         { name: "sternwarte", description: "sterne", path: "i18n/de/sky/SKILL.md",
           translation_of: "sky/SKILL.md", category: "Astronomy", score: 40, value: 80 },
@@ -85,6 +87,9 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   const headings = page.locator("#rows > article > div > h2");
   await query("quasar");
   assert.equal(await headings.first().innerText(), "observatory");
+  assert.match(await page.locator("#rows").innerText(), /MIT in the repository, BSD-3-Clause in the skill/);
+  assert.match(await page.locator("#rows").innerText(), /Can't be installed here: license needs review/);
+  assert.equal(await page.locator("#rows img").count(), 0);
   await page.locator("#rows").getByText("Repository in 3 curated lists").waitFor();
   assert.match(await page.locator("#rows").innerText(), /Format check/);
   await query("sterne");
@@ -349,6 +354,7 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
           revision: "a".repeat(40),
           path: path.join("/"),
           license: "MIT",
+          header_license: "BSD-3-Clause",
           files: ["SKILL.md", "helper.py", "LICENSE", "THIRD_PARTY_NOTICES.md"],
           notices: { "THIRD_PARTY_NOTICES.md": "Example attribution <upstream>" },
           scripts: ["helper.py"],
@@ -389,6 +395,9 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   await dialog
     .getByRole("checkbox", { name: "I approve these automatic commands" })
     .check();
+  assert(await confirmIndex.isDisabled());
+  await dialog.getByText("Repository license: MIT. Skill header: BSD-3-Clause.").waitFor();
+  await dialog.getByRole("checkbox", { name: "I understand the license difference" }).check();
   assert(await confirmIndex.isEnabled());
   const review = await dialog.innerText();
   for (const detail of [

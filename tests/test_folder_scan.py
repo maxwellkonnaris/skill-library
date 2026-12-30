@@ -9,6 +9,12 @@ from common import check_folder, scan_text
 
 
 class FolderScanTests(unittest.TestCase):
+    def test_portable_nested_paths(self):
+        scan = self.scan("scripts/server.cjs", b"fetch('https://example.org')")
+        self.assertIn("scripts/server.cjs makes network requests", scan["warnings"])
+        self.assertEqual(self.scan("files/logo.bin", b"\0")["unscanned"], ["files/logo.bin"])
+        self.assertIn("tools/secret: reads SSH keys", self.scan("tools/secret", b"~/.ssh")["errors"])
+
     def scan(self, name, payload):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

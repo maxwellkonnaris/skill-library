@@ -47,7 +47,9 @@ function entry(r,parent,versions=[]){
  const card=el(parent,"article"), score=el(card,"div",r.score??"—","score");
  el(score,"small",r.score==null?"unrated":"Format check");
  const main=el(card,"div");el(main,"h2",r.name);
- el(main,"div",[r.repo,r.category,r.license,r.status,r.copies>1?fmt(r.copies)+" copies":""].filter(Boolean).join(" · "),"meta");
+ const license=r.header_license?r.license+" in the repository, "+r.header_license+" in the skill":r.license;
+ el(main,"div",[r.repo,r.category,license,r.status,r.copies>1?fmt(r.copies)+" copies":""].filter(Boolean).join(" · "),"meta");
+ if(r.license_review)el(main,"strong","Can't be installed here: license needs review");
  el(main,"p",r.description||"No description available.");
  el(main,"p",r.value_reasons||"No evidence of value recorded","evidence");
  window.showProfileLink(main,r);

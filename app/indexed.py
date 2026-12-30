@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 from manager import NAME
 from online import API, SLUG
-from common import CODE_EXT, SKIP, THIRD_PARTY_NOTICE, _TERMS, check_folder, check_license, parent_terms
+from common import CODE_EXT, SKIP, THIRD_PARTY_NOTICE, _TERMS, check_folder, check_index_license, parent_terms
 
 MAX_FILES = 100
 MAX_FILE = 2_000_000
@@ -139,7 +139,7 @@ def verify(row):
                 if target.suffix.lower() in CODE_EXT or item["mode"] == "100755" or data.startswith(b"#!"):
                     scripts.append(rel)
         try:
-            license_id, inherited = check_license(folder, root)
+            license_id, inherited, header_license = check_index_license(folder, root)
         except (ValueError, OSError) as exc:
             terms = [p for p in selected if _TERMS.match(PurePosixPath(p).name)]
             raise ValueError(f"{skill} ({', '.join(terms) or 'LICENSE'}): {exc}") from exc
@@ -157,6 +157,7 @@ def verify(row):
         notices = {p: files[p].decode("utf-8-sig", errors="replace") for p in sorted(files)
                    if THIRD_PARTY_NOTICE.fullmatch(PurePosixPath(p).name)}
         return files, dict(name=row["name"], repo=repo, path=skill, revision=revision,
-                           license=license_id, notices=notices, files=sorted(files), scripts=sorted(scripts),
+                           license=license_id, header_license=header_license, notices=notices,
+                           files=sorted(files), scripts=sorted(scripts),
                            warnings=result["warnings"], commands=result["commands"],
                            allowed_tools=result["allowed_tools"], unscanned=result["unscanned"])
