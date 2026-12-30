@@ -1,4 +1,4 @@
-# Skills this library tracks. The weekly sync copies each one from its upstream repo.
+# Skills this library tracks. Sync copies each one from its upstream repo.
 # To add a skill, paste the snippet from a discovery issue (or write one) under `skills:`.
 # To remove a skill, delete its entry; the next sync removes its folder.
 #

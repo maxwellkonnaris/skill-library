@@ -1,6 +1,6 @@
 name: Sync skills
 
-# Weekly: pull the latest version of every skill in sources.yaml and open a pull request
+# Pull the latest version of every skill in sources.yaml and open a pull request
 # with the changes and a safety report. Nothing reaches main until you merge it.
 on:
   workflow_dispatch:
@@ -22,7 +22,17 @@ jobs:
           python-version: "3.12"
       - run: pip install pyyaml
       - run: python scripts/sync.py
+      - name: Check for library changes
+        id: library
+        shell: bash
+        run: |
+          set -euo pipefail
+          changes=$(git status --porcelain --untracked-files=all -- skills.lock.json CATALOG.md skills/)
+          if [[ -n "$changes" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Open or update the pull request
+        if: steps.library.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v7
         with:
           branch: skill-sync

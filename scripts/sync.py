@@ -68,7 +68,8 @@ def main():
         dest = os.path.join(SKILLS, name)
         if s.get("local"):
             check = check_folder(dest)
-            new_lock[name] = {"source": "local", "category": category}
+            old = lock.get(name, {})
+            new_lock[name] = old if old.get("source") == "local" else {"source": "local", "category": category}
             rows.append({"name": name, "status": "local", "check": check, "s": s})
             continue
 
@@ -107,11 +108,12 @@ def main():
                 shutil.copytree(src, dest, ignore=IGNORE)
                 for filename, path in inherited.items():
                     shutil.copy(path, os.path.join(dest, filename))
-            new_lock[name] = {
+            # The pin identifies the content we copied, not the latest upstream HEAD.
+            new_lock[name] = old if status == "unchanged" else {
                 "repo": repo, "path": s["path"], "ref": ref, "commit": commit,
                 "commit_date": commit_date, "hash": digest, "license": lic,
                 "category": category,
-                "synced": today if status != "unchanged" else (old or {}).get("synced", today),
+                "synced": today,
             }
         rows.append({"name": name, "status": status, "check": check, "s": s, "old": old})
 
@@ -123,11 +125,13 @@ def main():
             removed.append(name)
             shutil.rmtree(os.path.join(SKILLS, name), ignore_errors=True)
 
-    with open(LOCK, "w") as fh:
-        json.dump(new_lock, fh, indent=2, sort_keys=True)
-        fh.write("\n")
+    if new_lock != lock:
+        with open(LOCK, "w") as fh:
+            json.dump(new_lock, fh, indent=2, sort_keys=True)
+            fh.write("\n")
     check_library(ROOT)
-    write_catalog(sources, new_lock)
+    if new_lock != lock:
+        write_catalog(sources, new_lock)
     write_report(rows, removed, today)
 
     changed = [r for r in rows if r["status"] in ("new", "updated")] or removed

@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -33,10 +34,70 @@ class LicenseTests(unittest.TestCase):
         source = {"name": "demo", "repo": "example/library", "path": "skills/demo"}
         (self.root / "sources.yaml").write_text(yaml.safe_dump({"skills": [source]}))
 
-    def run_sync(self):
+    def run_sync(self, commit="abc", date="2026-01-01"):
         with patch.multiple(sync, ROOT=str(self.root), LOCK=str(self.lock), SKILLS=str(self.dest.parent)), \
-                patch.object(sync, "fetch_repo", return_value=(str(self.repo), "abc", "2026-01-01")):
+                patch.object(sync, "fetch_repo", return_value=(str(self.repo), commit, date)):
             sync.main()
+
+    def test_unchanged_upstream_content_only_writes_report(self):
+        (self.repo / "LICENSE").write_text(self.mit)
+        finder = self.dest.parent / "skill-finder"
+        finder.mkdir(parents=True)
+        (finder / "SKILL.md").write_text("---\nname: skill-finder\ndescription: Find a skill\n---\n")
+        config = self.root / "sources.yaml"
+        entries = yaml.safe_load(config.read_text())
+        entries["skills"].append({"name": "skill-finder", "local": True})
+        config.write_text(yaml.safe_dump(entries))
+        self.run_sync()
+        def inventory():
+            paths = [self.lock, self.root / "CATALOG.md", *self.dest.parent.rglob("*")]
+            return {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in paths if p.is_file()}
+        before = inventory()
+        self.assertIn(finder / "references/catalog.md", before)
+        with patch.object(sync, "write_catalog", side_effect=AssertionError("unnecessary rewrite")):
+            self.run_sync("def", "2026-03-01")
+        self.assertEqual(inventory(), before)
+        self.assertIn("1 unchanged", (self.root / "reports/sync-report.md").read_text())
+        self.assertEqual(json.loads(self.lock.read_text())["demo"]["commit"], "abc")
+
+    def test_changed_sibling_keeps_unchanged_pin(self):
+        (self.repo / "LICENSE").write_text(self.mit)
+        self.run_sync()
+        original = json.loads(self.lock.read_text())["demo"]
+        sibling = self.src.parent / "second"
+        sibling.mkdir()
+        (sibling / "SKILL.md").write_text((self.src / "SKILL.md").read_text().replace("demo", "second"))
+        config = self.root / "sources.yaml"
+        entries = yaml.safe_load(config.read_text())
+        entries["skills"].append({"name": "second", "repo": "example/library", "path": "skills/second"})
+        config.write_text(yaml.safe_dump(entries))
+        self.run_sync("def", "2026-03-01")
+        updated = json.loads(self.lock.read_text())
+        self.assertEqual(updated["demo"], original)
+        self.assertEqual(updated["second"]["commit"], "def")
+        catalog = (self.root / "CATALOG.md").read_text()
+        self.assertIn("tree/abc/skills/demo", catalog)
+        self.assertIn("tree/def/skills/second", catalog)
+
+    def test_sync_workflow_ignores_report_only_changes(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/sync.yml").read_text())
+        steps = workflow["jobs"]["sync"]["steps"]
+        guard = next(s for s in steps if s.get("id") == "library")
+        create = next(s for s in steps if "create-pull-request" in s.get("uses", ""))
+        self.assertEqual(create["if"], "steps.library.outputs.changed == 'true'")
+        output = self.root / "step-output"
+        output.touch()
+        subprocess.run(["git", "init", "-q", "--template="], cwd=self.root, check=True)
+        def run_guard():
+            subprocess.run(["bash", "-c", guard["run"]], cwd=self.root, check=True,
+                           env={**os.environ, "GITHUB_OUTPUT": str(output)})
+            return output.read_text()
+        (self.root / "reports").mkdir()
+        (self.root / "reports/sync-report.md").write_text("Updated date")
+        self.assertEqual(run_guard(), "")
+        self.dest.mkdir(parents=True)
+        (self.dest / "SKILL.md").write_text("New skill")
+        self.assertEqual(run_guard(), "changed=true\n")
 
     def test_full_terms(self):
         self.assertEqual(license_name(self.mit), "MIT")

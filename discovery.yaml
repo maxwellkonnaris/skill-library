@@ -1,17 +1,17 @@
-# Settings for the weekly search for new skills (scripts/discover.py).
+# Settings for manual skill discovery (scripts/discover.py).
 # Results arrive as a GitHub issue. Nothing is added to the library automatically.
 #
 # The search draws on four kinds of source, so it is not limited to a few publishers:
-#   1. watchlist      repos checked in full every week
+#   1. watchlist      repos checked in full on each run
 #   2. awesome_lists  human-curated lists; every repo they link to becomes a candidate
 #   3. search_topics  GitHub repository topics (sorted by stars)
 #   4. search_queries GitHub repository searches by keyword
 #   (+ code_search    every public SKILL.md file matching your topic words; needs a personal token)
 # Candidate repos that cannot all be inspected in one run are rotated: repos never seen
 # before go first, then the ones checked longest ago (tracked in discovery-state.json),
-# so the whole pool is covered over a few weeks.
+# so the whole pool is covered over several runs.
 
-# Repos checked in full every week (and given a small score bonus). Add any publisher you trust.
+# Repos checked in full on each run (and given a small score bonus). Add any publisher you trust.
 watchlist:
   - anthropics/skills
   - anthropics/life-sciences
