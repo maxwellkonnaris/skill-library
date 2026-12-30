@@ -1,4 +1,6 @@
+import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -33,10 +35,155 @@ class LicenseTests(unittest.TestCase):
         source = {"name": "demo", "repo": "example/library", "path": "skills/demo"}
         (self.root / "sources.yaml").write_text(yaml.safe_dump({"skills": [source]}))
 
-    def run_sync(self):
+    def run_sync(self, commit="abc", date="2026-01-01"):
         with patch.multiple(sync, ROOT=str(self.root), LOCK=str(self.lock), SKILLS=str(self.dest.parent)), \
-                patch.object(sync, "fetch_repo", return_value=(str(self.repo), "abc", "2026-01-01")):
+                patch.object(sync, "fetch_repo", return_value=(str(self.repo), commit, date)):
             sync.main()
+
+    def test_unchanged_upstream_content_only_writes_report(self):
+        (self.repo / "LICENSE").write_text(self.mit)
+        finder = self.dest.parent / "skill-finder"
+        finder.mkdir(parents=True)
+        (finder / "SKILL.md").write_text("---\nname: skill-finder\ndescription: Find a skill\n---\n")
+        config = self.root / "sources.yaml"
+        entries = yaml.safe_load(config.read_text())
+        entries["skills"].append({"name": "skill-finder", "local": True})
+        config.write_text(yaml.safe_dump(entries))
+        self.run_sync()
+        def inventory():
+            paths = [self.lock, self.root / "CATALOG.md", *self.dest.parent.rglob("*")]
+            return {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in paths if p.is_file()}
+        before = inventory()
+        self.assertIn(finder / "references/catalog.md", before)
+        with patch.object(sync, "write_catalog", side_effect=AssertionError("unnecessary rewrite")):
+            self.run_sync("def", "2026-03-01")
+        self.assertEqual(inventory(), before)
+        self.assertIn("1 unchanged", (self.root / "reports/sync-report.md").read_text())
+        self.assertEqual(json.loads(self.lock.read_text())["demo"]["commit"], "abc")
+
+    def test_changed_sibling_keeps_unchanged_pin(self):
+        (self.repo / "LICENSE").write_text(self.mit)
+        self.run_sync()
+        original = json.loads(self.lock.read_text())["demo"]
+        sibling = self.src.parent / "second"
+        sibling.mkdir()
+        (sibling / "SKILL.md").write_text((self.src / "SKILL.md").read_text().replace("demo", "second"))
+        config = self.root / "sources.yaml"
+        entries = yaml.safe_load(config.read_text())
+        entries["skills"].append({"name": "second", "repo": "example/library", "path": "skills/second"})
+        config.write_text(yaml.safe_dump(entries))
+        self.run_sync("def", "2026-03-01")
+        updated = json.loads(self.lock.read_text())
+        self.assertEqual(updated["demo"], original)
+        self.assertEqual(updated["second"]["commit"], "def")
+        catalog = (self.root / "CATALOG.md").read_text()
+        self.assertIn("tree/abc/skills/demo", catalog)
+        self.assertIn("tree/def/skills/second", catalog)
+
+    def test_category_edits_and_independent_catalog_repairs(self):
+        (self.repo / "LICENSE").write_text(self.mit)
+        finder = self.dest.parent / "skill-finder"
+        finder.mkdir(parents=True)
+        (finder / "SKILL.md").write_text("---\nname: skill-finder\ndescription: Find skills\n---\n")
+        config = self.root / "sources.yaml"
+        entries = yaml.safe_load(config.read_text())
+        entries["skills"].append({"name": "skill-finder", "local": True})
+        config.write_text(yaml.safe_dump(entries))
+        self.run_sync()
+        expected = json.loads(self.lock.read_text())
+        for s, cat in zip(entries["skills"], ["New category", "Local category"]):
+            s["category"] = cat
+            expected[s["name"]]["category"] = cat
+        config.write_text(yaml.safe_dump(entries))
+        self.run_sync("def", "2026-03-01")
+        self.assertEqual(json.loads(self.lock.read_text()), expected)
+        files = [self.root / "CATALOG.md", finder / "references/catalog.md"]
+        generated = files[0].read_bytes()
+        self.assertIn(b"## New category", generated)
+        self.assertIn(b"## Local category", generated)
+        self.assertEqual(files[1].read_bytes(), generated)
+        for path in files:
+            path.write_text("stale")
+            with patch.object(sync, "write_catalog", wraps=sync.write_catalog) as write:
+                self.run_sync()
+                write.assert_called_once_with(path, generated)
+            self.assertEqual(path.read_bytes(), generated)
+
+    def test_identical_files_at_new_repo_path_or_ref_repin_only_the_source(self):
+        (self.repo / "LICENSE").write_text(self.mit)
+        self.run_sync()
+        expected = json.loads(self.lock.read_text())["demo"]
+        expected["synced"] = "2020-01-01"
+        self.lock.write_text(json.dumps({"demo": expected}))
+        config = self.root / "sources.yaml"
+        entries = yaml.safe_load(config.read_text())
+        shutil.copytree(self.src, self.repo / "moved")
+        for i, (key, val) in enumerate([("repo", "new/library"), ("path", "moved"), ("ref", "next")], 1):
+            entries["skills"][0][key] = val
+            config.write_text(yaml.safe_dump(entries))
+            commit, date = f"commit{i}", f"2026-03-0{i}"
+            expected.update({key: val}, commit=commit, commit_date=date)
+            with patch.object(shutil, "copytree", side_effect=AssertionError("unexpected skill copy")):
+                self.run_sync(commit, date)
+            self.assertEqual(json.loads(self.lock.read_text())["demo"], expected)
+            self.assertIn(f'new/library/tree/{commit}/{expected["path"]}', (self.root / "CATALOG.md").read_text())
+
+    def test_sync_issues_are_single_line_warnings_and_reach_the_job_summary(self):
+        (self.repo / "LICENSE").write_text(self.mit)
+        self.run_sync()
+        lock = self.lock.read_bytes()
+        config = self.root / "sources.yaml"
+        entries = yaml.safe_load(config.read_text())
+        entries["skills"].extend([
+            dict(name="gone", repo="example/library", path="missing"),
+            dict(name="bad\r\n::error::injected%0A", repo="other/library", path="missing"),
+        ])
+        config.write_text(yaml.safe_dump(entries))
+        def fetch(repo, ref):
+            if repo == "other/library":
+                raise subprocess.CalledProcessError(1, "git", stderr="failed %0A::warning::extra")
+            return str(self.repo), "def", "2026-03-01"
+        with (patch.multiple(sync, ROOT=str(self.root), LOCK=str(self.lock), SKILLS=str(self.dest.parent)),
+              patch.object(sync, "fetch_repo", side_effect=fetch),
+              patch.object(sync, "check_license", side_effect=ValueError("blocked\r\n::error::injected%0D")),
+              patch.dict(os.environ, GITHUB_ACTIONS="true"), patch("sys.stdout", new_callable=io.StringIO) as log):
+            sync.main()
+        lines = [line for line in log.getvalue().splitlines() if line.startswith("::")]
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(all(line.startswith("::warning::") for line in lines))
+        self.assertIn("demo (blocked)", lines[0])
+        self.assertIn("blocked%0D%0A::error::injected%250D", lines[0])
+        self.assertIn("bad%0D%0A::error::injected%250A (fetch failed)", lines[1])
+        self.assertIn("failed %250A::warning::extra", lines[1])
+        self.assertIn("gone (missing upstream)", lines[2])
+        self.assertEqual(self.lock.read_bytes(), lock)
+        workflow = yaml.safe_load((ROOT / ".github/workflows/sync.yml").read_text())
+        step = next(s for s in workflow["jobs"]["sync"]["steps"] if "GITHUB_STEP_SUMMARY" in s.get("run", ""))
+        self.assertEqual(step["if"], "always()")
+        summary = self.root / "summary"
+        subprocess.run(["bash", "-c", step["run"]], cwd=self.root, check=True,
+                       env={**os.environ, "GITHUB_STEP_SUMMARY": str(summary)})
+        self.assertEqual(summary.read_bytes(), (self.root / "reports/sync-report.md").read_bytes())
+
+    def test_sync_workflow_ignores_report_only_changes(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/sync.yml").read_text())
+        steps = workflow["jobs"]["sync"]["steps"]
+        guard = next(s for s in steps if s.get("id") == "library")
+        create = next(s for s in steps if "create-pull-request" in s.get("uses", ""))
+        self.assertEqual(create["if"], "steps.library.outputs.changed == 'true'")
+        output = self.root / "step-output"
+        output.touch()
+        subprocess.run(["git", "init", "-q", "--template="], cwd=self.root, check=True)
+        def run_guard():
+            subprocess.run(["bash", "-c", guard["run"]], cwd=self.root, check=True,
+                           env={**os.environ, "GITHUB_OUTPUT": str(output)})
+            return output.read_text()
+        (self.root / "reports").mkdir()
+        (self.root / "reports/sync-report.md").write_text("Updated date")
+        self.assertEqual(run_guard(), "")
+        self.dest.mkdir(parents=True)
+        (self.dest / "SKILL.md").write_text("New skill")
+        self.assertEqual(run_guard(), "changed=true\n")
 
     def test_full_terms(self):
         self.assertEqual(license_name(self.mit), "MIT")
