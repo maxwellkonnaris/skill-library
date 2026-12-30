@@ -19,6 +19,45 @@ const example = (name, repo, desc = "") => ({
   pushed: "2026-12-22",
   link: "https://github.com/" + repo,
 });
+test("outside evidence orders close matches without promoting a weak result", () => {
+  const fake = { ...example("gibberish", "new/empty", "quasar blorb"), score: 100, value: 0 };
+  const real = { ...example("observatory", "lab/real", "quasar spectra"), score: 1, value: 99 };
+  const first = (q) => ranked([fake, real], q, profile, [])[0].s;
+  assert.equal(first("quasar"), real);
+  assert.equal(first("quasar blorb"), fake);
+  assert.equal(first("gibberish"), fake);
+  assert.equal(first("new/empty"), fake);
+});
+test("translated matches expand under their original in the same repository", () => {
+  const src = example("guide", "a/repo");
+  const translation = {
+    ...example("leitfaden", "a/repo"),
+    translation_of: src.path,
+    path: "i18n/de/" + src.path,
+  };
+  const hits = ranked([translation, src], "leitfaden", profile, []);
+  assert.equal(hits[0].s, src);
+  assert.deepEqual(hits[0].versions, [translation]);
+  assert.equal(ranked([translation], "leitfaden", profile, [])[0].s, translation);
+});
+test("translation families are reused per list without leaking filtered versions", () => {
+  const src = example("guide", "a/repo");
+  let reads = 0;
+  const de = { ...example("leitfaden", src.repo), path: "i18n/de/" + src.path,
+    get translation_of() { reads++; return src.path; } };
+  const list = [src, de];
+  assert.deepEqual(ranked(list, "guide", profile, [])[0].versions, [de]);
+  const built = reads;
+  assert(built > 0);
+  assert.equal(ranked(list, "leitfaden", profile, [])[0].s, src);
+  assert.equal(ranked(list, "leitfaden", profile, ["guide"], true)[0].s, de);
+  const hidden = { ...profile, ratings: { [de.id]: -1 } };
+  assert.deepEqual(ranked(list, "guide", hidden, [], true)[0].versions, []);
+  assert.deepEqual(ranked(list, "repo:a/repo", profile, [])[0].versions, [de]);
+  assert.equal(reads, built);
+  assert.equal(ranked([de], "leitfaden", profile, [])[0].s, de);
+  assert(reads > built);
+});
 test("reviewed sources replace exact index paths, regardless of name or repository case", () => {
   const source = example("guide", "Owner/project");
   const reviewed = {

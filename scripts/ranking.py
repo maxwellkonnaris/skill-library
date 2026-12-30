@@ -70,6 +70,8 @@ def rank(rows, query):
             tf = 4 * a / (0.25 + 0.75 * la * n / (names or 1))
             tf += b / (0.25 + 0.75 * lb * n / (descriptions or 1))
             score += idf[term] * 2.2 * tf / (1.2 + tf)
-        return exact, score, row.get("score") or 0
+        # At most 8% separates equally relevant results. Old snapshots only had score.
+        evidence = row.get("value", 0)
+        return exact, score * (1 + evidence * 0.0008), row.get("value", row.get("score") or 0)
 
     return [item[0] for item in sorted(matches, key=key, reverse=True)]

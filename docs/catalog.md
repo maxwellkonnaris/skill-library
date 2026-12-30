@@ -22,7 +22,7 @@ The read-only API serves a snapshot on loopback. Request `http://127.0.0.1:8765/
 
 New exports and the API group matching bundles by skill name before pagination. Expand a result or read its optional `versions` array for alternatives. Use `copies=1` or CLI `--copies` for individual rows including identical copies.
 
-Enter an exact publisher or `owner/repo` such as `K-Dense-AI` or `obra/superpowers` to see its skills first. Use `repo:obra/superpowers` to restrict results to that exact repository on the page, in the CLI or in the API. Other searches match meaningful words in the name or description. Literal names come first, then BM25F relevance with 4× name weight and catalog score as a tiebreaker. Try “how many participants” or “make a figure for my paper”. The app also searches titles, tags and categories. The shared test sample lives in `tests/search_cases.json`.
+Enter an exact publisher or `owner/repo` such as `K-Dense-AI` or `obra/superpowers` to see its skills first. Use `repo:obra/superpowers` to restrict results to that exact repository on the page, in the CLI or in the API. Other searches match meaningful words in the name or description. Literal names come first, then BM25F relevance with 4× name weight. Evidence can adjust a match by at most 8%. Try “how many participants” or “make a figure for my paper”. The app also searches titles, tags and categories. The shared test sample lives in `tests/search_cases.json`.
 
 ```bash
 python scripts/catalog.py crawl --resume
@@ -42,9 +42,13 @@ For repositories with at least 10 pending documents, the crawler fetches the pin
 
 See `files_read` (Git and HTTP counts), `git_errors` (skips and fallbacks), `pending` and `stop_reason` in `summary.json`. An interrupted run with no successful core reads fails.
 
-### What a score means
+### Format check and evidence of value
 
-Scores prioritize manual inspection. Instruction structure (45%) counts usage cues, ordered steps, examples, validation and output guidance. Completeness (25%) checks the header, body and recognized relative references. Portability (10%) penalizes outside paths, scripts and declared requirements. Maintenance (10%) uses repository push age. Adoption (10%) uses log-scaled repository stars and forks. Keyword categories and tool hints are estimates. Ties rotate among repositories. Repository popularity is not evidence of skill-level effectiveness.
+**Format check** describes structure and repository metadata. It cannot establish usefulness. Instruction structure (45%) counts usage cues, ordered steps, examples, validation and output guidance. Completeness (25%) checks the header, body and recognized relative references. Portability (10%) penalizes outside paths, scripts and declared requirements. Maintenance (10%) uses repository push age. Adoption (10%) uses log-scaled repository stars and forks. Keyword categories and tool hints are estimates. Ties rotate among repositories. Repository popularity is not evidence of skill-level effectiveness.
+
+**Evidence of value** uses up to four distinct configured curated lists (12 points each), up to three independent owner equivalents for exact matching bundles (11 each), recent repository pushes (up to 8) and adoption (up to 10). Search terms, topics, Trending, same-owner copies and forks earn no copy or list credit by themselves. Each outside owner contributes once, weighted by the inverse square root of the number of distinct bundles it shares with others. For repositories above 100 distinct bundles, the repository-level points are multiplied by the square root of 100 divided by the bundle count. These discounts limit the influence of bulk mirrors. The displayed counts are unweighted. They establish neither authorship nor quality.
+
+The catalog computes these signals and additional categories from stored metadata during export. The JSON field `format_check` also retains the legacy alias `score`. The original skill leads translations under `i18n/<language>/` when the same repository contains the matching path. Expand other versions to inspect them.
 
 Flagged text, invalid headers, archived repositories, unresolved references and uncertain repository licenses stay out of the ranking. The index scans SKILL.md for warning patterns and lists scripts without running or auditing them. Check per-skill licenses, files and requirements before use. Matching relative file names and blob IDs form duplicate groups. Shared instruction bodies are counted separately. Neither a representative nor a fork relationship proves original authorship. History records new, changed, restored, removed and assessed entries. CSV neutralizes formula prefixes. JSON retains original metadata.
 
@@ -56,6 +60,6 @@ The optional benchmark requires a trusted, tool-free local model server with a l
 python scripts/catalog.py benchmark OWNER/REPO/PATH/SKILL.md --reviewed reviewed/SKILL.md --cases cases.json --model MODEL --repeats 3
 ```
 
-Use the exact id returned by search. The runner verifies the Git blob, alternates order, requests the same seed and model for each pair, and compares trimmed answers exactly. It records task and suite identifiers, model, outcomes, wins, losses and ties by subtraction. A model server may ignore seeds. Repeated pairs on one task are dependent. Results describe that suite and model only. This tests instructions alone, without running scripts or tools. Untested skills remain explicitly untested. The public score never substitutes for a measured result.
+Use the exact id returned by search. The runner verifies the Git blob, alternates order, requests the same seed and model for each pair, and compares trimmed answers exactly. It records task and suite identifiers, model, outcomes, wins, losses and ties by subtraction. A model server may ignore seeds. Repeated pairs on one task are dependent. Results describe that suite and model only. This tests instructions alone, without running scripts or tools. Untested skills remain explicitly untested. The format check and repository evidence cannot establish a measured benefit.
 
 Run `python -m unittest discover -s tests` for offline checks. Git tracks the crawler, configuration, HTML template, tests and manual workflow. Generated SQLite state and exports belong in release assets. No extra data service is required.

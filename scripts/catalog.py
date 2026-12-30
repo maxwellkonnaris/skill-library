@@ -30,7 +30,9 @@ import publications
 import ranking
 import research
 import trending
+import value
 import workflows
+from value import original_path
 
 from common import CODE_EXT, body_of, header_problems, parse_frontmatter, scan_text
 from discover import API, RAW, LINK, NOT_REPOS, relevance, tool_specific
@@ -561,11 +563,6 @@ def read_doc(row, cfg):
     return checks(text, dict(json.loads(row["manifest"])), cfg)
 
 
-def original_path(path):
-    original = re.sub(r"(^|/)i18n/[^/]+/", r"\1", path, count=1)
-    return original if original != path else None
-
-
 def evaluate_pending(db, cfg, pool, limit, counts, scope=None, issues=None, reads=None):
     reads = reads or ReadBudget(cfg["catalog"])
     db.create_function("original_path", 1, original_path, deterministic=True)
@@ -732,20 +729,10 @@ def snapshot(db):
         if row["status"] != "removed":
             groups[row["bundle"]].append(row)
     for group in groups.values():
-        # Prefer a non-fork for display. This is not a claim about authorship.
-        primary = min(group, key=lambda r: (r["score"] is None, r["fork"], -(r["score"] or 0), r["id"]))
         for row in group:
-            row["representative"] = primary["id"]
             row["copies"] = len(group)
             row["shared_body"] = bodies[row["body_hash"]] if row.get("body_hash") else None
-    ties = Counter()
-
-    def ordering(row):
-        k = (row["score"], row["repo"])
-        ties[k] += 1
-        return (row["score"] is None, -(row["score"] or 0), ties[k], row["id"])
-
-    rows.sort(key=ordering)
+    value.annotate(rows)
     summary = dict(
         db.execute("""SELECT count(*) AS repositories,count(checked) AS inspected,
            count(CASE WHEN error NOT LIKE 'moved to %' THEN 1 END) AS repository_errors,
@@ -809,13 +796,25 @@ def search(data, query="", status="ranked", category="", copies=False, limit=20,
             eligible.append(r)
     hits = list(direct.values()) + [r for r in ranking.rank(eligible, query) if r["id"] not in direct]
     if not copies:
-        groups = {}
+        sources = {(r.get("repo"), r.get("path")): r for r in eligible + list(direct.values())}
+        translations = defaultdict(list)
+        for r in sources.values():
+            if r.get("translation_of") and (r["repo"], r["translation_of"]) in sources:
+                translations[r["repo"], r["translation_of"]].append(r)
+        groups, seen = {}, set()
         for row in hits:
+            if row.get("translation_of"):
+                row = sources.get((row["repo"], row["translation_of"]), row)
+            if row["id"] in seen:
+                continue
+            seen.add(row["id"])
             key = row["name"].lower()
             if key in groups:
                 groups[key].setdefault("versions", []).append(row)
             else:
                 groups[key] = row.copy()
+            if versions := translations.get((row.get("repo"), row.get("path"))):
+                groups[key].setdefault("versions", []).extend(versions)
         hits = list(groups.values())
     return dict(total=len(hits), offset=offset, skills=hits[offset : offset + limit])
 
@@ -870,8 +869,8 @@ def export(db, directory):
         )
     with (directory / "catalog.csv").open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.writer(f)
-        fields = "name status score category repo path license declared_license instructions completeness portability maintenance adoption warnings blocked problems missing script_count requirements permissions copies representative shared_body benchmark first_seen last_seen revision source description".split()
-        writer.writerow(fields)
+        fields = "name status format_check value value_reasons translation_of category repo path license declared_license instructions completeness portability maintenance adoption warnings blocked problems missing script_count requirements permissions copies representative shared_body benchmark first_seen last_seen revision source description".split()
+        writer.writerow(["Format check" if k == "format_check" else k for k in fields])
         for row in data["skills"]:
             writer.writerow([cell(row.get(k, "")) for k in fields])
     with (directory / "history.jsonl").open("w", encoding="utf8") as f:

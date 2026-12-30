@@ -1,4 +1,4 @@
-import { createRanker, publisherQuery } from "../../scripts/ranking.mjs";
+import { createRanker, publisherQuery, versionFamilies, withEvidence } from "../../scripts/ranking.mjs";
 import rules from "../../scripts/search_terms.json" with { type: "json" };
 
 export type Skill = {
@@ -26,6 +26,9 @@ export type Skill = {
   stars?: number;
   fit?: number;
   score?: number;
+  value?: number;
+  value_reasons?: string;
+  translation_of?: string | null;
   lines?: number;
   pushed?: string;
   commit?: string;
@@ -89,7 +92,7 @@ export type Profile = {
   ready: boolean;
 };
 const { rank, words, prepare } = createRanker(rules);
-type Document = { s: Skill; name: string; score?: number; description: string };
+type Document = { s: Skill; name: string; score?: number; value?: number; description: string };
 const documents = new WeakMap<Skill, Document>();
 function documentFor(s: Skill) {
   let doc = documents.get(s);
@@ -98,6 +101,7 @@ function documentFor(s: Skill) {
       s,
       name: s.name,
       score: s.score,
+      value: s.value,
       description: s.indexed
         ? s.desc
         : [s.desc, s.title, s.tags, s.cat].filter(Boolean).join(" "),
@@ -150,6 +154,17 @@ export const notes: Record<string, string> = {
   "skill-finder":
     "Recommends skills from a bundled snapshot. It cannot inspect your installed folders.",
 };
+const familyCache = new WeakMap<Skill[], Map<Skill, { row: Skill; versions: Skill[] }>>();
+
+function familiesFor(rows: Skill[]) {
+  let families = familyCache.get(rows);
+  if (!families) {
+    families = versionFamilies(rows.filter((s) => s.indexed));
+    familyCache.set(rows, families);
+  }
+  return families;
+}
+
 export function ranked(
   rows: Skill[],
   q: string,
@@ -159,12 +174,9 @@ export function ranked(
 ) {
   const customTopics = words(p.topics);
   const { repoOnly, matches } = publisherQuery(q);
-  const docs = rows
-    .filter(
-      (s) =>
-        !personal || (!installed.includes(s.name) && p.ratings[s.id] !== -1),
-    )
-    .map(documentFor);
+  const eligible = (s: Skill) =>
+    !personal || (!installed.includes(s.name) && p.ratings[s.id] !== -1);
+  const docs = (personal ? rows.filter(eligible) : rows).map(documentFor);
   const browsing = !q.trim();
   const publishers = new Set(
     browsing ? [] : docs.filter(({ s }) => matches(s.repo || "")),
@@ -186,7 +198,7 @@ export function ranked(
       const votes = Math.sign(p.ratings[s.id] || 0);
       const favorite = favorites.has(s.id);
       // Scale only existing matches. Even a saved, up-rated skill gets at most 40%.
-      const relevance = match * (1 + 0.25 * votes + (favorite ? 0.15 : 0));
+      const relevance = withEvidence(match, s.value) * (1 + 0.25 * votes + (favorite ? 0.15 : 0));
       const preference =
         interests.length * 3 +
         custom.length * 4 +
@@ -220,7 +232,7 @@ export function ranked(
           ? b.preference - a.preference ||
             Number(!!a.s.indexed) - Number(!!b.s.indexed)
           : 0) ||
-        (b.s.score ?? 0) - (a.s.score ?? 0) ||
+        (b.s.value ?? b.s.score ?? 0) - (a.s.value ?? a.s.score ?? 0) ||
         b.preference - a.preference ||
         Number(!!a.s.candidate) - Number(!!b.s.candidate),
     );
@@ -230,16 +242,26 @@ export function ranked(
     sorted.flatMap(({ s }) => (s.shortlistIndexId ? [s.shortlistIndexId] : [])),
   );
   const byName = new Map<string, (typeof sorted)[number]>();
+  const families = familiesFor(rows);
+  const visible = (s: Skill) => eligible(s) && !picks.has(s.id);
+  const seen = new Set<Skill>();
   const results = sorted.filter((hit) => {
     if (hit.s.indexed && picks.has(hit.s.id)) return false;
     if (!hit.s.indexed && !hit.s.shortlistIndexId) return true;
+    const family = families.get(hit.s);
+    if (family && visible(family.row)) {
+      if (seen.has(family.row)) return false;
+      seen.add(family.row);
+      hit.s = family.row;
+      hit.versions.push(...family.versions.filter(visible));
+    }
     const name = hit.s.name.toLowerCase();
     const first = byName.get(name);
     if (!first) {
       byName.set(name, hit);
       return true;
     }
-    first.versions.push(hit.s);
+    first.versions.push(hit.s, ...hit.versions);
     return false;
   });
   // Reserve one first-row position only for a competitive, complete editorial match.
