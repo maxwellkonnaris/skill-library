@@ -235,15 +235,18 @@ class Manager:
         if present and rec[1] == digest(files):
             raise ValueError(f"{name}: the verified files are already installed.")
         token = secrets.token_urlsafe(32)
-        self.pending = (agent, token, time.monotonic() + 300, name, source, (rec, present), files, bool(report["commands"]))
+        self.pending = (agent, token, time.monotonic() + 300, name, source, (rec, present), files,
+                        bool(report["commands"]), bool(report["header_license"]))
         return dict(report, token=token, update=present)
 
-    def install_index(self, agent, token, confirmed, commands_confirmed=False):
+    def install_index(self, agent, token, confirmed, commands_confirmed=False, license_confirmed=False):
         review, self.pending = self.pending, None
         if (confirmed is not True or not review or review[:2] != (agent, token)
                 or time.monotonic() >= review[2]):
             raise ValueError("Check the files again and confirm this installation.")
-        name, source, state, files, automatic = review[3:]
+        name, source, state, files, automatic, mismatch = review[3:]
+        if mismatch and license_confirmed is not True:
+            raise ValueError("Confirm the license difference separately.")
         if automatic and commands_confirmed is not True:
             raise ValueError("Confirm the automatic commands separately.")
         if self._index_target(agent, name, source) != state:

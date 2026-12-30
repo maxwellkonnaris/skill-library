@@ -424,6 +424,21 @@ class CatalogTests(unittest.TestCase):
                 c.inventory("one/demo")
             self.assertEqual(get.call_count, 1)
 
+    def test_export_header_license_is_bounded_and_not_trusted(self):
+        for header, expected, blocked in [
+            ("MIT License", "", False), ("3-clause BSD license", "BSD-3-Clause", False),
+            ("MIT, all rights reserved", "MIT, all rights reserved", True),
+            ("MIT" + " " * 130 + "extra", "MIT…", True),
+            ("</script><img>", "</script><img>", True),
+        ]:
+            with self.subTest(header=header):
+                self.scan(TEXT.replace("name:", f"license: {json.dumps(header)}\nname:"))
+                data = c.snapshot(self.db)
+                for row in (data["skills"][0], c.app_index.compact(data)["rows"][0]):
+                    self.assertEqual(row["header_license"], expected)
+                    self.assertEqual(row["license_review"], blocked)
+                    self.assertLessEqual(len(row["header_license"]), 120)
+
     def test_app_index_only_contains_ranked_representatives(self):
         self.scan(n=2)
         self.scan(repo="other/unranked", license="unknown")

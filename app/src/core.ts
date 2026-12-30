@@ -26,7 +26,7 @@ const embedded = JSON.parse(
 type IndexRow = Pick<
   Skill,
   "name" | "repo" | "license" | "score" | "stars" | "pushed" | "scripts" |
-  "value" | "value_reasons" | "translation_of"
+  "value" | "value_reasons" | "translation_of" | "header_license" | "license_review"
 > & {
   path: string;
   description: string;
@@ -51,6 +51,8 @@ const indexRows: Skill[] = JSON.parse(
   path: r.path,
   commit: r.revision,
   license: r.license,
+  header_license: r.header_license,
+  license_review: r.license_review,
   link:
     "https://github.com/" +
     r.repo.split("/").map(encodeURIComponent).join("/") +

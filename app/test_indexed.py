@@ -162,6 +162,51 @@ class VerificationTests(unittest.TestCase):
         for key, row in entries.items():
             self.assertEqual(key, row["repo"] + "/" + row["path"])
 
+    def test_license_header_spellings_and_unmodified_installs(self):
+        for value, label in [
+            (None, ""), ("MIT", ""), ("MIT License", ""),
+            ("Apache-2.0", "Apache-2.0"), ("Apache-2.0 license", "Apache-2.0"),
+            ("Apache License, Version 2.0", "Apache-2.0"), ("Apache 2.0", "Apache-2.0"),
+            ("BSD-2-Clause", "BSD-2-Clause"), ("2-clause BSD license", "BSD-2-Clause"),
+            ("BSD-3-Clause", "BSD-3-Clause"), ("BSD-3-Clause license", "BSD-3-Clause"),
+            ("3-clause BSD license", "BSD-3-Clause"), ("ISC", "ISC"), ("ISC License", "ISC"),
+        ]:
+            with self.subTest(value=value):
+                raw = HEADER if value is None else HEADER.replace(b"name:", f"license: {value}\nname:".encode())
+                self.github.files[SKILL] = raw
+                review = self.manager.review_index("Codex", self.key)
+                self.assertEqual(review["header_license"], label)
+                result = self.manager.install_index("Codex", review["token"], True, license_confirmed=bool(label))
+                self.assertEqual((self.target / "SKILL.md").read_bytes(), raw)
+                self.assertEqual((self.target / "LICENSE").read_bytes(), self.github.files["LICENSE"])
+                self.manager.undo_index("Codex", "demo", result["items"][0]["source"])
+        self.github.files["LICENSE"] = (APP.parent / "skills/scientific-problem-selection/LICENSE.txt").read_bytes()
+        self.github.files[SKILL] = HEADER.replace(b"name:", b"license: MIT License\nname:")
+        self.assertEqual(indexed.verify(ROW)[1]["header_license"], "MIT")
+
+    def test_license_consent_is_separate_and_bound_to_verified_bytes(self):
+        self.github.files[SKILL] = HEADER.replace(b"name:", b"license: BSD-3-Clause\nname:") + b"!`pwd`"
+        for commands, license_ok, reason in [(True, False, "license"), (True, 1, "license"),
+                                              (False, True, "automatic")]:
+            review = self.manager.review_index("Codex", self.key)
+            self.refuse(reason, self.manager.install_index, "Codex", review["token"], True, commands, license_ok)
+        review = self.manager.review_index("Codex", self.key)
+        self.refuse("license", self.manager.install_index, "Codex", review["token"], True, True)
+        self.github.files["LICENSE"] += b"Additional conditions"
+        self.refuse("modified", self.manager.review_index, "Codex", self.key)
+        self.github.files["LICENSE"] = (APP.parent / "LICENSE").read_bytes()
+        self.github.files["COPYING"] = self.github.files["LICENSE"]
+        self.refuse("ambiguous", self.manager.review_index, "Codex", self.key)
+
+    def test_other_headers_are_refused_in_full(self):
+        for value in ["GPL", "LGPL-3.0", "noncommercial", "CC-BY-4.0", "Creative Commons",
+                      "Proprietary", "Unknown", "BSD license", "https://example.org/MIT",
+                      "see MIT", "MIT, all rights reserved", "MIT" + " " * 125 + "extra", ["MIT"], "", None]:
+            with self.subTest(value=value):
+                self.github.files[SKILL] = HEADER.replace(b"name:", f"license: {json.dumps(value)}\nname:".encode())
+                self.refuse("Repository license: MIT.*Skill header: .+.*needs review",
+                            self.manager.review_index, "Codex", self.key)
+
     def test_pinned_files_and_parent_notices(self):
         files, report = indexed.verify(ROW)
         self.assertEqual(set(files), {"SKILL.md", "notes/README", "run.py", "LICENSE", "NOTICE"})

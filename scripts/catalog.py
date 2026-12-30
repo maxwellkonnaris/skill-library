@@ -34,7 +34,7 @@ import value
 import workflows
 from value import original_path
 
-from common import CODE_EXT, body_of, header_problems, parse_frontmatter, scan_text
+from common import CODE_EXT, body_of, header_problems, index_license_fields, parse_frontmatter, scan_text
 from discover import API, RAW, LINK, NOT_REPOS, relevance, tool_specific
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -479,6 +479,9 @@ def crawl(db, args, cfg, reads=None):
 def checks(text, files, cfg):
     # Only scalar header fields are accepted. Parsing never follows repository links.
     meta = parse_frontmatter(text) or {}
+    declared = meta.get("license", "")
+    if "license" in meta and (not isinstance(declared, str) or not declared):
+        declared = "Invalid license value"
     meta = {k: v for k, v in meta.items() if isinstance(k, str) and isinstance(v, str)}
     problems = header_problems(meta)
     name = meta.get("name", "")[:100].strip()
@@ -538,7 +541,7 @@ def checks(text, files, cfg):
         tool=tool_specific(name, desc, cfg["tool_keywords"]),
         requirements=requirements,
         permissions=meta.get("allowed-tools", "")[:300],
-        declared_license=meta.get("license", "")[:120],
+        declared_license=declared[:120],
         body_hash=digest(body) if body else None,
         criteria=criteria,
         instructions=20 * sum(criteria.values()),
@@ -701,6 +704,9 @@ def snapshot(db):
         )
         row.setdefault("category", "Unclassified")
         row.setdefault("description", "")
+        row.update(index_license_fields(row["license"], row.get("declared_license") or None))
+        if row["license_review"]:
+            row["declared_license"] = row["header_license"]
         age = (today - dt.date.fromisoformat(meta["pushed"])).days if meta["pushed"] else 100000
         row["maintenance"] = (
             0 if meta["archived"] else 100 if age <= 90 else 60 if age <= 365 else 20 if meta["pushed"] else 0
@@ -869,7 +875,7 @@ def export(db, directory):
         )
     with (directory / "catalog.csv").open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.writer(f)
-        fields = "name status format_check value value_reasons translation_of category repo path license declared_license instructions completeness portability maintenance adoption warnings blocked problems missing script_count requirements permissions copies representative shared_body benchmark first_seen last_seen revision source description".split()
+        fields = "name status format_check value value_reasons translation_of category repo path license declared_license header_license license_review instructions completeness portability maintenance adoption warnings blocked problems missing script_count requirements permissions copies representative shared_body benchmark first_seen last_seen revision source description".split()
         writer.writerow(["Format check" if k == "format_check" else k for k in fields])
         for row in data["skills"]:
             writer.writerow([cell(row.get(k, "")) for k in fields])

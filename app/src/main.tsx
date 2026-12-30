@@ -277,6 +277,7 @@ type VerifiedFolder = Scan & {
   path: string;
   revision: string;
   license: string;
+  header_license: string;
   notices: Record<string, string>;
   files: string[];
   scripts: string[];
@@ -284,6 +285,12 @@ type VerifiedFolder = Scan & {
   token: string;
   update: boolean;
 };
+
+function licenseLabel(s: Skill) {
+  return s.header_license
+    ? s.license + " in the repository, " + s.header_license + " in the skill"
+    : s.license;
+}
 
 function IndexInstall({
   s,
@@ -296,8 +303,11 @@ function IndexInstall({
 }) {
   const [review, setReview] = useState<VerifiedFolder>();
   const [accepted, setAccepted] = useState(false);
+  const [licenseAccepted, setLicenseAccepted] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [failure, setFailure] = useState("");
+  if (s.license_review)
+    return <p className="notice warn">Can't be installed here: license needs review. Check the pinned source.</p>;
   if (
     !/^[a-z0-9][a-z0-9-]{0,63}$/.test(s.name) ||
     /^(con|nul|aux|prn|com[1-9]|lpt[1-9])$/i.test(s.name)
@@ -322,6 +332,7 @@ function IndexInstall({
             token: review.token,
             confirmed: true,
             commandsConfirmed: accepted,
+            licenseConfirmed: licenseAccepted,
           }),
         );
       } else {
@@ -356,7 +367,17 @@ function IndexInstall({
           <p>
             Commit <code>{review.revision}</code>
           </p>
-          <p>Verified license · {review.license}</p>
+          {review.header_license ? (
+            <div className="notice warn">
+              <b>Repository license: {review.license}. Skill header: {review.header_license}.</b>
+              <p>The header may describe the tool instead of the skill. Check the source before sharing or changing the skill.</p>
+              <label>
+                <input type="checkbox" checked={licenseAccepted}
+                  onChange={(e) => setLicenseAccepted(e.target.checked)} />
+                I understand the license difference
+              </label>
+            </div>
+          ) : <p>Verified license · {review.license}</p>}
           {Object.keys(review.notices).length > 0 && (
             <>
               <b>Third-party notices included with this skill</b>
@@ -411,7 +432,8 @@ function IndexInstall({
       )}
       <button
         className="primary"
-        disabled={waiting || (!!review?.commands?.length && !accepted)}
+        disabled={waiting || (!!review?.commands?.length && !accepted) ||
+          (!!review?.header_license && !licenseAccepted)}
         onClick={proceed}
       >
         {waiting
@@ -688,6 +710,8 @@ function App({ initial }: { initial: Profile }) {
           </button>
         </h3>
         <p className={s.indexed ? "excerpt" : undefined}>{s.desc}</p>
+        {s.indexed && <small className="matches">{licenseLabel(s)}</small>}
+        {s.license_review && <strong>Can't be installed here: license needs review</strong>}
         {s.indexed && <small className="matches">{s.value_reasons || "No evidence of value recorded"}</small>}
         {s.newerRevision && (
           <small className="matches">
@@ -1759,7 +1783,7 @@ function App({ initial }: { initial: Profile }) {
                     <h4>Source and requirements</h4>
                     <code>{s.path}</code>
                     <p>
-                      {s.cat} · {s.license} · {s.stars?.toLocaleString()}{" "}
+                      {s.cat} · {licenseLabel(s)} · {s.stars?.toLocaleString()}{" "}
                       repository stars · Last push {s.pushed}
                     </p>
                     <p>{s.needs || "No requirements recorded."}</p>
