@@ -37,14 +37,33 @@ LABELS = {
     "Games and recreation": "games game gaming puzzle puzzles chess dungeons tabletop rpg player gameplay",
 }
 WORDS = {k: set(v.split()) for k, v in LABELS.items()}
+BIOLOGY = "Biological interpretation"
+STRICT_BIOLOGY = set("""
+microbiome microbiota metagenomic metagenomics metatranscriptomics amplicon qiime 16s
+transcriptomic transcriptomics proteomic proteomics metabolomic metabolomics epigenomic
+epigenomics genomic genomics genome genomes rnaseq scrna gwas crispr fastq vcf genotyping
+chromatin phylogenetic phylogenetics phylogeny alphafold pdb bioinformatics rna dna
+protein proteins gene genes sequencing taxonomic
+""".split())
 
 
-def category(row):
+def category(row, inherited=None):
     existing = row["category"]
+    if existing == "Literature and citations":
+        return existing
+    name, description = (set(re.findall(r"[^\W_]+", row[k].lower())) for k in ("name", "description"))
+    tokens = name | description
+    strict = tokens & STRICT_BIOLOGY
+    if len(strict) >= 2:
+        return BIOLOGY
+    if inherited and inherited != "Other":
+        existing = inherited
+    # Broad upstream matches such as "mechanism" and "enrichment" need corroboration.
+    if existing == BIOLOGY and not (strict or tokens & WORDS[BIOLOGY]):
+        existing = "Other"
     if existing not in ("Other", "Software development"):
         return existing
-    for field, minimum in (("name", 1), ("description", 2)):
-        tokens = set(re.findall(r"[^\W_]+", row[field].lower()))
+    for tokens, minimum in ((name, 1), (description, 2)):
         if existing == "Software development":
             if (tokens & {"malware", "ransomware", "phishing", "cybersecurity"}
                     and len(tokens & WORDS["Security and privacy"]) >= minimum):
@@ -103,7 +122,7 @@ def annotate(rows):
         if r["translation_of"]:
             label = active[r["repo"], r["translation_of"]]["category"]
             if label != "Other":
-                r["category"] = label
+                r["category"] = category(r, label)
 
     for group in bundles.values():
         # This display preference does not establish authorship.
