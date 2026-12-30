@@ -40,20 +40,21 @@ WORDS = {k: set(v.split()) for k, v in LABELS.items()}
 
 
 def category(row):
-    if row["category"] == "Software development" and re.search(
-        r"\b(?:malware|ransomware|phishing|cybersecurity)\b",
-        row["name"] + " " + row["description"], re.I,
-    ):
-        return "Security and privacy"
-    if row["category"] != "Other":
-        return row["category"]
-    for field in ("name", "description"):
+    existing = row["category"]
+    if existing not in ("Other", "Software development"):
+        return existing
+    for field, minimum in (("name", 1), ("description", 2)):
         tokens = set(re.findall(r"[^\W_]+", row[field].lower()))
+        if existing == "Software development":
+            if (tokens & {"malware", "ransomware", "phishing", "cybersecurity"}
+                    and len(tokens & WORDS["Security and privacy"]) >= minimum):
+                return "Security and privacy"
+            continue
         counts = {label: len(tokens & words) for label, words in WORDS.items()}
         best = max(counts, key=counts.get)
-        if counts[best] and list(counts.values()).count(counts[best]) == 1:
+        if counts[best] >= minimum and list(counts.values()).count(counts[best]) == 1:
             return best
-    return "Other"
+    return existing
 
 
 def annotate(rows):

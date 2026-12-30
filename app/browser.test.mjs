@@ -37,7 +37,7 @@ from pathlib import Path
 sys.path.insert(0, "../scripts")
 from catalog import bundles, catalog_page, database, snapshot
 rows = json.load(sys.stdin)
-skills = [dict(r, id=str(i), status="ranked", repo=r.get("repo","sample"), category="Other", license="MIT",
+skills = [dict(r, id=str(i), status="ranked", repo=r.get("repo","sample"), category=r.get("category","Other"), license="MIT",
                stars=0, first_seen="", benchmark=[], source="") for i,r in enumerate(rows)]
 summary = dict(generated="2026-12-22",status={},pending=123,paths=len(rows),ranked_distinct=len(rows),
                inspected=1,assessed=len(rows),repositories=1,queued=0,repository_errors=0,benchmarked=0)
@@ -55,7 +55,7 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
         { name: "observatory", description: "quasar spectra", score: 1, value: 80,
           value_reasons: "Repository in 3 curated lists", path: "sky/SKILL.md" },
         { name: "sternwarte", description: "sterne", path: "i18n/de/sky/SKILL.md",
-          translation_of: "sky/SKILL.md", score: 40, value: 80 },
+          translation_of: "sky/SKILL.md", category: "Astronomy", score: 40, value: 80 },
         {
           name: "mention",
           description: Object.keys(fixture.publishers).join(" "),
@@ -91,6 +91,14 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   assert.equal(await headings.first().innerText(), "observatory");
   await page.locator("#rows").getByText("1 other matching version").click();
   await page.locator("#rows article article").getByText("sternwarte").waitFor();
+  await page.selectOption("#cat", "Astronomy");
+  assert.deepEqual(await headings.allTextContents(), ["sternwarte"]);
+  await page.selectOption("#cat", "");
+  assert.deepEqual(await headings.allTextContents(), ["observatory"]);
+  await page.check("#copies");
+  assert.deepEqual(await headings.allTextContents(), ["sternwarte"]);
+  await page.uncheck("#copies");
+  assert.deepEqual(await headings.allTextContents(), ["observatory"]);
   await query("quasar blorb");
   assert.equal(await headings.first().innerText(), "gibberish");
   for (const { query: text, expected } of fixture.cases) {

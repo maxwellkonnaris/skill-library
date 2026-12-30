@@ -154,6 +154,17 @@ export const notes: Record<string, string> = {
   "skill-finder":
     "Recommends skills from a bundled snapshot. It cannot inspect your installed folders.",
 };
+const familyCache = new WeakMap<Skill[], Map<Skill, { row: Skill; versions: Skill[] }>>();
+
+function familiesFor(rows: Skill[]) {
+  let families = familyCache.get(rows);
+  if (!families) {
+    families = versionFamilies(rows.filter((s) => s.indexed));
+    familyCache.set(rows, families);
+  }
+  return families;
+}
+
 export function ranked(
   rows: Skill[],
   q: string,
@@ -163,12 +174,9 @@ export function ranked(
 ) {
   const customTopics = words(p.topics);
   const { repoOnly, matches } = publisherQuery(q);
-  const docs = rows
-    .filter(
-      (s) =>
-        !personal || (!installed.includes(s.name) && p.ratings[s.id] !== -1),
-    )
-    .map(documentFor);
+  const eligible = (s: Skill) =>
+    !personal || (!installed.includes(s.name) && p.ratings[s.id] !== -1);
+  const docs = (personal ? rows.filter(eligible) : rows).map(documentFor);
   const browsing = !q.trim();
   const publishers = new Set(
     browsing ? [] : docs.filter(({ s }) => matches(s.repo || "")),
@@ -234,17 +242,18 @@ export function ranked(
     sorted.flatMap(({ s }) => (s.shortlistIndexId ? [s.shortlistIndexId] : [])),
   );
   const byName = new Map<string, (typeof sorted)[number]>();
-  const families = versionFamilies(docs.map(({ s }) => s).filter((s) => s.indexed && !picks.has(s.id)));
+  const families = familiesFor(rows);
+  const visible = (s: Skill) => eligible(s) && !picks.has(s.id);
   const seen = new Set<Skill>();
   const results = sorted.filter((hit) => {
     if (hit.s.indexed && picks.has(hit.s.id)) return false;
     if (!hit.s.indexed && !hit.s.shortlistIndexId) return true;
     const family = families.get(hit.s);
-    if (family) {
+    if (family && visible(family.row)) {
       if (seen.has(family.row)) return false;
       seen.add(family.row);
       hit.s = family.row;
-      hit.versions.push(...family.versions);
+      hit.versions.push(...family.versions.filter(visible));
     }
     const name = hit.s.name.toLowerCase();
     const first = byName.get(name);

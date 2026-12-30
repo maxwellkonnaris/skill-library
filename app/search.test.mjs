@@ -40,6 +40,24 @@ test("translated matches expand under their original in the same repository", ()
   assert.deepEqual(hits[0].versions, [translation]);
   assert.equal(ranked([translation], "leitfaden", profile, [])[0].s, translation);
 });
+test("translation families are reused per list without leaking filtered versions", () => {
+  const src = example("guide", "a/repo");
+  let reads = 0;
+  const de = { ...example("leitfaden", src.repo), path: "i18n/de/" + src.path,
+    get translation_of() { reads++; return src.path; } };
+  const list = [src, de];
+  assert.deepEqual(ranked(list, "guide", profile, [])[0].versions, [de]);
+  const built = reads;
+  assert(built > 0);
+  assert.equal(ranked(list, "leitfaden", profile, [])[0].s, src);
+  assert.equal(ranked(list, "leitfaden", profile, ["guide"], true)[0].s, de);
+  const hidden = { ...profile, ratings: { [de.id]: -1 } };
+  assert.deepEqual(ranked(list, "guide", hidden, [], true)[0].versions, []);
+  assert.deepEqual(ranked(list, "repo:a/repo", profile, [])[0].versions, [de]);
+  assert.equal(reads, built);
+  assert.equal(ranked([de], "leitfaden", profile, [])[0].s, de);
+  assert(reads > built);
+});
 test("reviewed sources replace exact index paths, regardless of name or repository case", () => {
   const source = example("guide", "Owner/project");
   const reviewed = {

@@ -89,6 +89,7 @@ async function start(){
  $("coverage").textContent=fmt(s.repositories)+" candidate repositories · "+fmt(s.queued)+" queued · "+fmt(s.repository_errors)+" repository errors · "+fmt(s.benchmarked)+" entries with benchmarks.";
  for(const name of [...new Set(skills.map(r=>r.category))].sort())$("cat").add(new Option(name,name));
  for(const [name,n] of Object.entries(s.status))if(name!=="ranked")$("status").add(new Option(name+" ("+fmt(n)+")",name));
+ const families=versionFamilies(skills);
  let page=0,hits=[],size=20;
  function render(){
   const total=Math.max(1,Math.ceil(hits.length/size));
@@ -101,8 +102,9 @@ async function start(){
  function update(){
   const sort=$("sort").value, cat=$("cat").value,status=$("status").value,copies=$("copies").checked;
   const query=$("q").value, {repoOnly,matches}=publisherQuery(query), direct=new Map(), rows=[];
+  const eligible=row=>(status==="all"||status===row.status)&&(!cat||cat===row.category);
   for(const row of skills){
-   if((status!=="all"&&status!==row.status)||(cat&&cat!==row.category))continue;
+   if(!eligible(row))continue;
    const key=copies?row.id:row.representative||row.id;
    if(matches(row.repo)&&!direct.has(key))direct.set(key,{row});
    if(!repoOnly&&key===row.id)rows.push(row);
@@ -111,11 +113,15 @@ async function start(){
   if(sort!=="relevance")hits.sort(({row:a},{row:b})=>sort==="name"?a.name.localeCompare(b.name):
    sort==="score"?(b.score??-1)-(a.score??-1):sort==="stars"?b.stars-a.stars:b[sort].localeCompare(a[sort]));
   if(!copies){
-   const groups=new Map(),seen=new Set(),families=versionFamilies([...rows,...[...direct.values()].map(x=>x.row)]);
+   const groups=new Map(),seen=new Set();
+   const visible=r=>eligible(r)&&((!repoOnly&&(!r.representative||r.representative===r.id))||
+     direct.get(r.representative||r.id)?.row===r);
    for(const hit of hits){
-    const {row,versions}=families.get(hit.row)||{row:hit.row,versions:[]};
+    const family=families.get(hit.row);
+    const row=family&&visible(family.row)?family.row:hit.row;
     if(seen.has(row))continue;
     seen.add(row);
+    const versions=row===family?.row?family.versions.filter(visible):[];
     const key=row.name.toLowerCase();
     if(groups.has(key))groups.get(key).versions.push(row,...versions);
     else groups.set(key,{row,versions:[...versions]});

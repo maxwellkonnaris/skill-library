@@ -160,12 +160,25 @@ class CatalogTests(unittest.TestCase):
                 self.scan(TEXT + str(i), repo=f"{owner}/bundle-{i}")
         self.assertAlmostEqual(original()["value"], 11 / 3, places=2)
 
+    def test_category_requires_two_distinct_description_words_or_one_name_word(self):
+        row = dict(name="cooklang-validation", category="Other", description=(
+            "Use when checking or validating Cooklang - one .cook recipe, a folder, or the whole collection "
+            "- for syntax errors and broken references, or when asked to fix or clean up Cooklang "
+            "(e.g. a stray ingredient list or unbraced multi-word names)."))
+        self.assertEqual(c.value.category(row), "Other")
+        self.assertEqual(c.value.category(dict(row, description="references REFERENCES")), "Other")
+        self.assertEqual(c.value.category(dict(row, description="references bibliography")), "Literature and citations")
+        self.assertEqual(c.value.category(dict(row, name="citation-validation")), "Literature and citations")
+        software = dict(row, category="Software development", description="Use when testing a malware.")
+        self.assertEqual(c.value.category(software), "Software development")
+        self.assertEqual(c.value.category(dict(software, name="malware-check")), "Security and privacy")
+
     def test_same_repository_translations_follow_original_even_on_localized_query(self):
         self.queue_docs(["skills/x/SKILL.md", "i18n/de/skills/x/SKILL.md", "i18n/fr/skills/x/SKILL.md"])
         self.queue_docs(["i18n/es/skills/x/SKILL.md"], "other/only")
         for row in self.db.execute("SELECT id,path FROM skills").fetchall():
             name = row["path"].split("/")[1]
-            text = TEXT.replace("guide", name).replace("web frontend", "malware")
+            text = TEXT.replace("guide", name).replace("web frontend", "malware and phishing")
             self.db.execute("UPDATE skills SET manifest=?,evaluation=? WHERE id=?",
                             (json.dumps([row["id"]]), json.dumps(c.checks(text, {}, CFG)), row["id"]))
         data = c.snapshot(self.db)

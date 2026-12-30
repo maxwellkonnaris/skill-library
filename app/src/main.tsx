@@ -543,9 +543,7 @@ function App({ initial }: { initial: Profile }) {
     const ids = new Set(p.favorites);
     return rows.filter((s) => ids.has(s.id));
   }, [rows, p.favorites]);
-  const query = useDeferredValue(q);
-  const filtered = useMemo(() => {
-    if (page > 1) return [];
+  const searchRows = useMemo(() => {
     const source =
       tab === "Reviewed"
         ? released
@@ -556,14 +554,13 @@ function App({ initial }: { initial: Profile }) {
             : tab === "Saved"
               ? saved
               : rows;
-    return ranked(
-      cat ? source.filter((s) => s.cat === cat) : source,
-      query,
-      p,
-      installed,
-      page === 1,
-    );
-  }, [rows, all, released, saved, query, p, installed, cat, tab, page]);
+    return cat ? source.filter((s) => s.cat === cat) : source;
+  }, [rows, all, released, saved, cat, tab]);
+  const query = useDeferredValue(q);
+  const filtered = useMemo(
+    () => page > 1 ? [] : ranked(searchRows, query, p, installed, page === 1),
+    [searchRows, query, p, installed, page],
+  );
   const [resultPage, setResultPage] = useState(0);
   const pageSize = 30;
   const pageCount = Math.ceil(filtered.length / pageSize);
