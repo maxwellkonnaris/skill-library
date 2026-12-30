@@ -16,6 +16,7 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent
 ROOT = APP.parent
 OUT = APP / "build"
+MAX_CATALOG_BYTES = 256 * 1024 * 1024
 sys.path.insert(0, str(ROOT / "scripts"))
 from common import check_library, check_folder, CODE_EXT, first_sentence
 from build_release import add_folder
@@ -44,8 +45,10 @@ def build_index(*, require_full=False):
             raw = cache.read_bytes()
         else:
             try:
-                with urllib.request.urlopen(url, timeout=30) as response:
-                    raw = response.read(128 * 1024 * 1024)
+                with urllib.request.urlopen(url, timeout=90) as response:
+                    raw = response.read(MAX_CATALOG_BYTES + 1)
+                    if len(raw) > MAX_CATALOG_BYTES:
+                        raise ValueError("Catalog exceeds the download size limit")
             except OSError:
                 if require_full or mode == "full":
                     raise

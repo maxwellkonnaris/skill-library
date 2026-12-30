@@ -8,7 +8,7 @@ Skill Finder collects them, checks each one and lets you search them all in one 
 
 ## Try it
 
-1. **[Download the catalog](https://github.com/maxwellkonnaris/skill-library/releases/download/catalog-20261230-52685002244-1/Skill-Catalog.html)** and open it in your browser. It works offline.
+1. **[Download the catalog](https://github.com/maxwellkonnaris/skill-library/releases/download/catalog-20261230-52799580284-1/Skill-Catalog.html)** and open it in your browser. It works offline.
 2. Describe your task, such as “review my manuscript”.
 3. Open a result to see its source, license and checks.
 
@@ -16,7 +16,7 @@ Skill Finder collects them, checks each one and lets you search them all in one 
 
 | To | Use |
 | --- | --- |
-| Search every indexed skill | [The catalog](https://github.com/maxwellkonnaris/skill-library/releases/tag/catalog-20261230-52685002244-1) |
+| Search every indexed skill | [The catalog](https://github.com/maxwellkonnaris/skill-library/releases/tag/catalog-20261230-52799580284-1) |
 | Get the 18 reviewed skills | [The latest skills release](https://github.com/maxwellkonnaris/skill-library/releases/latest), and [how to add them to your assistant](docs/reviewed-skills.md) |
 | Install and undo skills in an app | [The desktop app](https://github.com/maxwellkonnaris/skill-library/releases/tag/finder-v0.1.0-rc.1), an unsigned prerelease |
 | Turn a set of skills on for one project | [Project bundles](docs/bundles.md) |

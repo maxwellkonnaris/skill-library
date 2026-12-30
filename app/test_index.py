@@ -47,6 +47,12 @@ class IndexTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 assemble.build_index()
 
+    def test_oversized_download_is_rejected_before_caching(self):
+        self.fetch.return_value = io.BytesIO(b"12345")
+        with patch.object(assemble, "MAX_CATALOG_BYTES", 4), self.assertRaisesRegex(ValueError, "size limit"):
+            assemble.build_index(require_full=True)
+        self.assertFalse(list(self.out.iterdir()))
+
     def test_mismatched_download_is_never_embedded(self):
         self.fetch.return_value = io.BytesIO(b"{}")
         with self.assertRaisesRegex(ValueError, "SHA-256"):
