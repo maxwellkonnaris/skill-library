@@ -89,7 +89,7 @@ class FolderScanTests(unittest.TestCase):
     def instructions(self, header="", body=""):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "SKILL.md").write_text(
-                f"---\nname: demo\ndescription: Test\n{header}\n---\n{body}", encoding="utf-8"
+                f"---\nname: demo\ndescription: Test\n{header}\n---\n{body}", encoding="utf-8", newline=""
             )
             return check_folder(tmp)
 

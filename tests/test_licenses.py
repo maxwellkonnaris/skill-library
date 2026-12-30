@@ -13,6 +13,8 @@ from unittest.mock import patch
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+# Windows' system bash.exe launches WSL. Run the checked workflow with Git Bash.
+BASH = Path(os.environ["ProgramFiles"]) / "Git/bin/bash.exe" if os.name == "nt" else "bash"
 sys.path.insert(0, str(ROOT / "scripts"))
 import sync
 from common import check_library, check_license, license_name
@@ -161,7 +163,7 @@ class LicenseTests(unittest.TestCase):
         step = next(s for s in workflow["jobs"]["sync"]["steps"] if "GITHUB_STEP_SUMMARY" in s.get("run", ""))
         self.assertEqual(step["if"], "always()")
         summary = self.root / "summary"
-        subprocess.run(["bash", "-c", step["run"]], cwd=self.root, check=True,
+        subprocess.run([BASH, "-c", step["run"]], cwd=self.root, check=True,
                        env={**os.environ, "GITHUB_STEP_SUMMARY": str(summary)})
         self.assertEqual(summary.read_bytes(), (self.root / "reports/sync-report.md").read_bytes())
 
@@ -175,7 +177,7 @@ class LicenseTests(unittest.TestCase):
         output.touch()
         subprocess.run(["git", "init", "-q", "--template="], cwd=self.root, check=True)
         def run_guard():
-            subprocess.run(["bash", "-c", guard["run"]], cwd=self.root, check=True,
+            subprocess.run([BASH, "-c", guard["run"]], cwd=self.root, check=True,
                            env={**os.environ, "GITHUB_OUTPUT": str(output)})
             return output.read_text()
         (self.root / "reports").mkdir()

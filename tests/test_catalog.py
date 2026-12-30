@@ -460,7 +460,7 @@ class CatalogTests(unittest.TestCase):
                 port=1,
                 seed=2,
             )
-            args.reviewed.write_text(TEXT)
+            args.reviewed.write_bytes(TEXT.encode("utf-8"))
             args.cases.write_text(json.dumps([dict(prompt=q, expected="ok") for q in ("one", "two")]))
             with patch.object(
                 c, "completion", side_effect=lambda port, model, q, s, seed: "ok" if s else "other"

@@ -89,12 +89,14 @@ jobs:
           echo "3053592af66128269efab37fe7851a4894920b27c442aeec99ce4d34d17c07e3  $RUNNER_TEMP/python.pkg" | shasum -a 256 -c -
           pkgutil --check-signature "$RUNNER_TEMP/python.pkg"
           pkgutil --expand-full "$RUNNER_TEMP/python.pkg" "$RUNNER_TEMP/universal"
-          py=$(find "$RUNNER_TEMP/universal" -type f -path "*/Versions/3.13/bin/python3.13" -print -quit)
+          # The installer also ships PythonT, whose free-threaded ABI differs.
+          ditto "$RUNNER_TEMP/universal/Python_Framework.pkg/Payload" "$RUNNER_TEMP/Python.framework"
+          prefix="$RUNNER_TEMP/Python.framework/Versions/3.13"
+          py="$prefix/bin/python3.13"
           test -x "$py"
-          prefix="$(dirname "$(dirname "$py")")"
           lipo "$prefix/Python" -verify_arch arm64 x86_64
           deps=$(python -c 'import site; print(site.getsitepackages()[0])')
-          export DYLD_FRAMEWORK_PATH="$(dirname "$(dirname "$(dirname "$prefix")")")"
+          export DYLD_FRAMEWORK_PATH="$RUNNER_TEMP"
           export PYTHONHOME="$prefix" PYTHONPATH="$deps"
           "$py" -c 'import sys, PyInstaller; print(sys.executable,sys.base_prefix,PyInstaller.__version__)'
           "$py" -m PyInstaller --onedir --windowed --name SkillFinder --paths scripts \
