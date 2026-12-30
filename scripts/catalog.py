@@ -11,7 +11,9 @@ import os
 import posixpath
 import re
 import sqlite3
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse as url
@@ -23,6 +25,7 @@ from pathlib import Path
 import yaml
 import app_index
 import bundles
+import git_reader
 import publications
 import ranking
 import research
@@ -33,7 +36,7 @@ from common import CODE_EXT, body_of, header_problems, parse_frontmatter, scan_t
 from discover import API, RAW, LINK, NOT_REPOS, relevance, tool_specific
 
 ROOT = Path(__file__).resolve().parents[1]
-SLUG = re.compile(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}/[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}")
+SLUG = git_reader.SLUG
 VERSION = 1
 
 
@@ -89,7 +92,7 @@ def get(address, raw=False, limit=None):
     token = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
     if token and address.startswith(API + "/"):
         headers["Authorization"] = "Bearer " + token
-    limit = limit or (262144 if raw else 16000000)
+    limit = limit or (git_reader.FILE_LIMIT if raw else 16000000)
     for attempt in range(2):
         try:
             with urllib.request.build_opener(NoRedirect).open(
@@ -98,6 +101,8 @@ def get(address, raw=False, limit=None):
                 data = res.read(limit + 1)
                 if len(data) > limit:
                     raise ValueError("size limit")
+                if raw == "blob":
+                    return data
                 return data.decode("utf-8-sig") if raw else json.loads(data)
         except urllib.error.HTTPError as exc:
             if exc.code == 429 or exc.code == 403 and (
@@ -119,11 +124,17 @@ class ReadBudget:
     def __init__(self, settings):
         self.deadline = time.monotonic() + 60 * settings.get("read_minutes", 70)
         self.reason = None
+        self.files_read = {"git": 0, "http": 0}
+        self.git_errors = {}
+
+    def expired(self):
+        if time.monotonic() >= self.deadline:
+            self.reason = self.reason or "Crawl time limit reached"
+            return True
+        return False
 
     def stopped(self):
-        if not self.reason and time.monotonic() >= self.deadline:
-            self.reason = "Crawl time limit reached"
-        return bool(self.reason)
+        return bool(self.reason) or self.expired()
 
     def read(self, fn, *args):
         if not self.stopped():
@@ -426,7 +437,7 @@ def crawl(db, args, cfg, reads=None):
             if not reads.stopped():
                 inspect(extra, optional=True)
         limit = args.documents if args.documents is not None else settings["documents_per_run"]
-        if limit and not reads.stopped():
+        if limit and not reads.expired():
             scope = None
             if args.repo:
                 scope = json.dumps(
@@ -445,6 +456,7 @@ def crawl(db, args, cfg, reads=None):
     summary = dict(
         counts, sources_failed=errors, discovered=len(sources), search_page=page, optional_errors=issues,
         pending=pending_count(db), stop_reason=reads.reason,
+        files_read=reads.files_read, git_errors=reads.git_errors,
     )
     with db:
         db.execute("INSERT INTO runs VALUES(?,?,?)", (start, now(), json.dumps(summary)))
@@ -456,6 +468,7 @@ def crawl(db, args, cfg, reads=None):
         (queue and not skill_repos_inspected)
         or (errors and not sources)
         or (counts["document_errors"] and not counts["assessed"])
+        or (reads.git_errors and not (counts["assessed"] or skill_repos_inspected))
     ):
         raise RuntimeError("All attempted reads failed in a crawl stage. State preserved for retry.")
     return start, summary
@@ -543,7 +556,8 @@ def checks(text, files, cfg):
 
 def read_doc(row, cfg):
     address = f"{RAW}/{row['slug']}/{row['revision']}/" + url.quote(row["path"])
-    text = get(address, True)
+    data = get(address, "blob")
+    text = git_reader.verify(data.encode() if isinstance(data, str) else data, row["blob"])
     return checks(text, dict(json.loads(row["manifest"])), cfg)
 
 
@@ -564,21 +578,65 @@ def evaluate_pending(db, cfg, pool, limit, counts, scope=None, issues=None, read
         FROM skills s JOIN repos r USING(slug) WHERE s.active AND r.error IS NULL
         AND (? IS NULL OR s.slug IN (SELECT value FROM json_each(?)))
         AND (evaluation IS NULL OR json_extract(evaluation,'$.version') != ?)),
-        ordered AS (SELECT *,row_number() OVER(
+        ordered AS (SELECT *,count(*) OVER(PARTITION BY slug) AS backlog,row_number() OVER(
             PARTITION BY translated,slug ORDER BY error IS NOT NULL,path) AS position FROM candidates)
-        SELECT s.* FROM ordered q JOIN skills s USING(id)
+        SELECT s.*,q.backlog FROM ordered q JOIN skills s USING(id)
         ORDER BY q.translated,q.error IS NOT NULL,q.position,q.slug LIMIT ?""",
         (scope, scope, VERSION, limit),
     ).fetchall()
     print("Reading", len(rows), "documents", flush=True)
+    groups = defaultdict(list)
+    for row in rows:
+        if row["backlog"] >= 10:
+            groups[row["slug"]].append(row)
+    with tempfile.TemporaryFile() as cache:
+        evaluate_batches(db, cfg, pool, counts, issues, reads, rows, groups, cache)
+
+
+def evaluate_batches(db, cfg, pool, counts, issues, reads, rows, groups, cache):
+    cached = {}
+    skipped = set()
     for batch in itertools.batched(rows, 48):
-        if reads.stopped():
+        if reads.expired():
             break
+        outcomes = {}
+        for row in batch:
+            if reads.expired():
+                break
+            slug = row["slug"]
+            if group := groups.pop(slug, None):
+                try:
+                    cached.update(git_reader.read_repo(slug, row["revision"], group, reads.deadline, cache))
+                except git_reader.RevisionUnavailable:
+                    reads.git_errors[slug] = "revision unavailable, using HTTP"
+                except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+                    reads.git_errors[slug] = str(exc)[:160]
+                    skipped.add(slug)
+                    continue
+            key = row["id"]
+            if key in cached:
+                value = cached.pop(key)
+                if isinstance(value, str):
+                    outcomes[key] = ("git", (None, value))
+                else:
+                    offset, size = value
+                    cache.seek(offset)
+                    text = cache.read(size).decode("utf-8-sig")
+                    outcomes[key] = ("git", attempt(checks, text, dict(json.loads(row["manifest"])), cfg))
+            elif slug not in skipped and not reads.stopped():
+                outcomes[key] = ("http", pool.submit(reads.read, attempt, read_doc, row, cfg))
         with db:
-            for row, outcome in zip(batch, pool.map(lambda r: reads.read(attempt, read_doc, r, cfg), batch)):
+            for row in batch:
+                if row["id"] not in outcomes:
+                    continue
+                method, outcome = outcomes[row["id"]]
+                if method == "http":
+                    outcome = outcome.result()
                 if outcome is None:
                     continue
                 result, error = outcome
+                if result:
+                    reads.files_read[method] += 1
                 if result and (issue := result.pop("detection", None)) and issues is not None:
                     issues.setdefault("workflow_detection", []).append([row["id"], issue])
                 data = json.dumps(result) if result else None
@@ -698,6 +756,8 @@ def snapshot(db):
     last_run = json.loads(latest[0]) if latest else {}
     summary["optional_errors"] = last_run.get("optional_errors", {})
     summary["stop_reason"] = last_run.get("stop_reason")
+    summary["files_read"] = last_run.get("files_read", {"git": 0, "http": 0})
+    summary["git_errors"] = last_run.get("git_errors", {})
     summary["pending"] = pending_count(db)
     summary["last_search_issues"] = next(
         (

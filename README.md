@@ -36,7 +36,11 @@ Trending, paper discovery and workflow scans are optional. If a scan fails or hi
 
 The crawler combines watchlisted publishers, all GitHub links in the configured curated lists, and rotating GitHub repository searches. It samples one results page per query per search, skips symlinks, and stores every SKILL.md path found in each complete tree. Fresh searches reserve 20% of the repository budget for rechecks. Use `--resume` to prioritize untouched repositories. Repeated runs compare Git blobs and supporting file manifests. Only a complete tree can mark a path removed. Large or truncated trees, network failures and strict document size limits can leave coverage gaps. A changed scoring rubric requires a VERSION bump and re-evaluation.
 
-Runs read up to 20,000 documents and inspect up to 250 repositories by default. Above 5,000 pending instructions the default drops to 25 repositories. Copies under `i18n/<language>/` go last when the same repository contains the corresponding original. A GitHub rate limit during core reads or the 70-minute reading limit stops new work. Completed reads are saved for export and the remaining queue persists. See `pending` and `stop_reason` in `summary.json`. An interrupted run with no successful core reads fails.
+Runs read up to 20,000 documents and inspect up to 250 repositories by default. Above 5,000 pending instructions the default drops to 25 repositories. Copies under `i18n/<language>/` go last when the same repository contains the corresponding original.
+
+For repositories with at least 10 pending documents, the crawler fetches the pinned revision and requested blobs into a temporary bare Git repository over HTTPS, without credentials or a checkout. Smaller queues and unavailable revisions use raw HTTP. Both methods verify Git blob IDs and enforce the 256 KiB file limit. Git skips a repository at three minutes or 200 MB of repository data or expanded output. An HTTP rate limit leaves Git available. Both methods stop at the shared 70-minute deadline and preserve completed reads for export.
+
+See `files_read` (Git and HTTP counts), `git_errors` (skips and fallbacks), `pending` and `stop_reason` in `summary.json`. An interrupted run with no successful core reads fails.
 
 ### What a score means
 
