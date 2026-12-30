@@ -173,6 +173,25 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(c.value.category(software), "Software development")
         self.assertEqual(c.value.category(dict(software, name="malware-check")), "Security and privacy")
 
+    def test_biology_requires_specific_evidence_across_fields(self):
+        biology = "Biological interpretation"
+        literature = "Literature and citations"
+        for name, description, previous, expected in [
+            ("qiime2-amplicon", "Processes paired-end 16S reads", "Other", biology),
+            ("pydeseq2", "Differential gene expression analysis of RNA-seq count data", "Software development", biology),
+            ("scanpy", "Single-cell RNA-seq QC for scRNA-seq workflows", "Data and AI", biology),
+            ("analyze-magnetic-levitation", "Identify the circumvention mechanism", biology, "Other"),
+            ("lead-scoring", "Lead enrichment for marketing", biology, "Other"),
+            ("enrich-lead", "Lead enrichment for LinkedIn outreach", biology, "Business and marketing"),
+            ("genome", "Genome GENOME", "Research strategy", "Research strategy"),
+            ("review", "RNA and DNA", literature, literature),
+            ("mechanism", "Study cell behavior", biology, biology),
+            ("mechanism", "Study microbiota", biology, biology),
+        ]:
+            with self.subTest(name=name):
+                row = dict(name=name, description=description, category=previous)
+                self.assertEqual(c.value.category(row), expected)
+
     def test_same_repository_translations_follow_original_even_on_localized_query(self):
         self.queue_docs(["skills/x/SKILL.md", "i18n/de/skills/x/SKILL.md", "i18n/fr/skills/x/SKILL.md"])
         self.queue_docs(["i18n/es/skills/x/SKILL.md"], "other/only")
