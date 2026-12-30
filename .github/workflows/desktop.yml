@@ -57,29 +57,31 @@ jobs:
           curl --retry 3 -fLsS https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o app/build/runtime
           sha256sum app/build/Skill-Finder.html > "$RUNNER_TEMP/html.sha256"
           python app/package_desktop.py artifacts --runtime app/build/runtime --browser-test
-      - name: Live GitHub install and undo on Linux
+      - name: Live GitHub installs and upgrades on Linux
         if: runner.os == 'Linux'
-        run: node app/release.test.mjs artifacts/Skill-Finder-Linux-x86_64
-      - name: Package npm archive and verify upgrade from published RC 1
+        run: |
+          node app/release.test.mjs artifacts/Skill-Finder-Linux-x86_64 --upgrades
+          node app/release.test.mjs artifacts/Skill-Finder-Linux-x86_64
+      - name: Package npm archive and verify upgrades from published RC 1 and RC 2
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
           python distribution/npm/assemble.py artifacts/Skill-Finder-Offline.html npm-out \
             --sha256 "$(cut -d' ' -f1 "$RUNNER_TEMP/html.sha256")" --commit "$GITHUB_SHA"
           cp npm-out/*.tgz artifacts/
-          mkdir rc1 rc2
-          curl --retry 3 -fLsS https://github.com/maxwellkonnaris/skill-library/releases/download/finder-v0.1.0-rc.1/maxwellkonnaris-skill-finder-0.1.0-rc.1.tgz -o rc1.tgz
-          echo "1c8fcde03f5c8beeac6050cc9afaefd90cd6b65d440f41db05c2a9e64d3111e7  rc1.tgz" | sha256sum -c -
-          tar xzf rc1.tgz -C rc1
-          tar xzf npm-out/*.tgz -C rc2
-          node rc2/package/launch.mjs --smoke-test
-          node app/release.test.mjs rc2/package/launch.mjs rc1/package/launch.mjs
+          mkdir rc3
+          tar xzf npm-out/*.tgz -C rc3
+          node rc3/package/launch.mjs --smoke-test
+          node app/release.test.mjs rc3/package/launch.mjs --upgrades
       - name: Package Windows executable and run smoke and browser tests
         if: runner.os == 'Windows'
         run: python app/package_desktop.py artifacts --browser-test
-      - name: Live GitHub install and undo on Windows
+      - name: Live GitHub installs and upgrades on Windows
         if: runner.os == 'Windows'
-        run: node app/release.test.mjs artifacts/Skill-Finder-Windows-x64.exe
+        shell: bash
+        run: |
+          node app/release.test.mjs artifacts/Skill-Finder-Windows-x64.exe --upgrades
+          node app/release.test.mjs artifacts/Skill-Finder-Windows-x64.exe
       - name: Package both architecture slices using Python.org universal2
         if: runner.os == 'macOS'
         run: |
@@ -131,6 +133,7 @@ jobs:
           hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/finder-dmg" artifacts/*.dmg
           binary="$RUNNER_TEMP/finder-dmg/SkillFinder.app/Contents/MacOS/SkillFinder"
           "$binary" --smoke-test
+          node app/release.test.mjs "$binary" --upgrades
           node app/release.test.mjs "$binary"
           hdiutil detach "$RUNNER_TEMP/finder-dmg"
       - uses: actions/upload-artifact@v4
@@ -177,5 +180,6 @@ jobs:
           binary="$RUNNER_TEMP/finder-dmg/SkillFinder.app/Contents/MacOS/SkillFinder"
           "$binary" --smoke-test
           (cd app && BINARY="$binary" node browser.test.mjs)
+          node app/release.test.mjs "$binary" --upgrades
           node app/release.test.mjs "$binary"
           hdiutil detach "$RUNNER_TEMP/finder-dmg"
