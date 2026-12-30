@@ -50,7 +50,7 @@ class FolderScanTests(unittest.TestCase):
             for planted, reason in cases:
                 with self.subTest(name=name, planted=planted):
                     result = self.scan(name, planted.encode())
-                    self.assertIn(f"{Path(name)}: {reason}", result["errors"])
+                    self.assertIn(f"{name}: {reason}", result["errors"])
 
     def test_download_execution_is_blocked_in_folders_only(self):
         examples = [
