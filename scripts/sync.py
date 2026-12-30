@@ -60,7 +60,7 @@ def main():
         try:
             repos[key] = fetch_repo(*key)
         except subprocess.CalledProcessError as exc:
-            fetch_errors[key[0]] = (exc.stderr or str(exc)).strip().splitlines()[-1:]
+            fetch_errors[key] = (exc.stderr or str(exc)).strip().splitlines()[-1:]
 
     rows, new_lock = [], {}
     for s in sources:
@@ -69,13 +69,14 @@ def main():
         if s.get("local"):
             check = check_folder(dest)
             old = lock.get(name, {})
-            new_lock[name] = old if old.get("source") == "local" else {"source": "local", "category": category}
+            entry = old if old.get("source") == "local" else {"source": "local"}
+            new_lock[name] = {**entry, "category": category}
             rows.append({"name": name, "status": "local", "check": check, "s": s})
             continue
 
         repo, ref = s["repo"], s.get("ref")
         if repos.get((repo, ref)) is None:
-            rows.append({"name": name, "status": "fetch failed", "check": {"errors": fetch_errors.get(repo, []), "warnings": []}, "s": s})
+            rows.append({"name": name, "status": "fetch failed", "check": {"errors": fetch_errors.get((repo, ref), []), "warnings": []}, "s": s})
             if name in lock:
                 new_lock[name] = lock[name]
             continue
@@ -108,13 +109,15 @@ def main():
                 shutil.copytree(src, dest, ignore=IGNORE)
                 for filename, path in inherited.items():
                     shutil.copy(path, os.path.join(dest, filename))
-            # The pin identifies the content we copied, not the latest upstream HEAD.
-            new_lock[name] = old if status == "unchanged" else {
-                "repo": repo, "path": s["path"], "ref": ref, "commit": commit,
-                "commit_date": commit_date, "hash": digest, "license": lic,
-                "category": category,
-                "synced": today,
-            }
+            source = {"repo": repo, "path": s["path"], "ref": ref}
+            if status == "unchanged":
+                entry = {**old, "category": category}
+                if any(old.get(k) != v for k, v in source.items()):
+                    entry.update(source, commit=commit, commit_date=commit_date)
+            else:
+                entry = dict(source, commit=commit, commit_date=commit_date, hash=digest,
+                             license=lic, category=category, synced=today)
+            new_lock[name] = entry
         rows.append({"name": name, "status": status, "check": check, "s": s, "old": old})
 
     # Remove skills dropped from sources.yaml.
@@ -129,10 +132,9 @@ def main():
         with open(LOCK, "w") as fh:
             json.dump(new_lock, fh, indent=2, sort_keys=True)
             fh.write("\n")
-    check_library(ROOT)
-    if new_lock != lock:
-        write_catalog(sources, new_lock)
     write_report(rows, removed, today)
+    check_library(ROOT)
+    refresh_catalog(sources, new_lock)
 
     changed = [r for r in rows if r["status"] in ("new", "updated")] or removed
     print(f"{len(rows)} skills checked; {len(changed)} changed; "
@@ -147,11 +149,11 @@ def skill_meta(name):
     return parse_frontmatter(Path(path).read_text(encoding="utf-8", errors="replace")) or {}
 
 
-def write_catalog(sources, lock):
+def refresh_catalog(sources, lock):
     by_cat = {}
     for s in sources:
         if s["name"] in lock:
-            by_cat.setdefault(s.get("category", "Other"), []).append(s["name"])
+            by_cat.setdefault(lock[s["name"]].get("category", "Other"), []).append(s["name"])
     lines = [
         "# Skill catalog",
         "",
@@ -170,14 +172,18 @@ def write_catalog(sources, lock):
                 lic, date = info.get("license", ""), info.get("commit_date", "")
             lines.append(f"| `{name}` | {desc} | {src} | {lic} | {date} |")
         lines.append("")
-    text = "\n".join(lines)
-    with open(os.path.join(ROOT, "CATALOG.md"), "w") as fh:
-        fh.write(text)
-    finder_ref = os.path.join(SKILLS, "skill-finder", "references")
-    if os.path.isdir(os.path.dirname(finder_ref)):
-        os.makedirs(finder_ref, exist_ok=True)
-        with open(os.path.join(finder_ref, "catalog.md"), "w") as fh:
-            fh.write(text)
+    content = "\n".join(lines).encode("utf-8")
+    paths = [Path(ROOT) / "CATALOG.md"]
+    if (Path(SKILLS) / "skill-finder").is_dir():
+        paths.append(Path(SKILLS) / "skill-finder/references/catalog.md")
+    for path in paths:
+        if not path.is_file() or path.read_bytes() != content:
+            write_catalog(path, content)
+
+
+def write_catalog(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
 
 
 def write_report(rows, removed, today):
@@ -202,6 +208,10 @@ def write_report(rows, removed, today):
             if r["status"] == "updated" and lockinfo.get("commit"):
                 up += f" ([compare](https://github.com/{s['repo']}/compare/{lockinfo['commit'][:12]}...HEAD))"
         notes = "; ".join(c.get("errors", []) + c.get("warnings", [])) or "—"
+        if os.getenv("GITHUB_ACTIONS") == "true" and r["status"] in ("blocked", "fetch failed", "missing upstream"):
+            message = f"{r['name']} ({r['status']}): {notes}"
+            # Keep all upstream content inside one Actions annotation, including literal escape sequences.
+            print("::warning::" + message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))
         lines.append(f"| `{r['name']}` | {r['status']} | {up} | {notes.replace('|', '/')} |")
     for name in removed:
         lines.append(f"| `{name}` | removed | — | no longer in sources.yaml |")
