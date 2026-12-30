@@ -12,6 +12,29 @@ export function publisherQuery(query) {
   };
 }
 
+export function withEvidence(match, value = 0) {
+  return match * (1 + value * 0.0008);
+}
+
+/** @template {{repo?:string, path?:string, translation_of?:string|null}} T
+ * @param {T[]} rows
+ */
+export function versionFamilies(rows) {
+  const sources = new Map(rows.map((r) => [r.repo + "/" + r.path, r]));
+  /** @type {Map<T, {row:T, versions:T[]}>} */
+  const families = new Map();
+  for (const r of rows) {
+    if (!r.translation_of) continue;
+    const original = sources.get(r.repo + "/" + r.translation_of);
+    if (!original) continue;
+    const group = families.get(original) || { row: original, versions: [] };
+    group.versions.push(r);
+    families.set(original, group);
+    families.set(r, group);
+  }
+  return families;
+}
+
 export function createRanker({ stop, stems, phrases }) {
   const ignored = new Set(stop.split(" "));
   const normalize = (text) => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(" ");
@@ -51,7 +74,7 @@ export function createRanker({ stop, stems, phrases }) {
     return cache.get(row);
   }
   /**
-   * @template { {name:string, description:string, score?:number} } T
+   * @template { {name:string, description:string, score?:number, value?:number} } T
    * @param {T[]} rows
    * @param {string} query
    * @returns {{row:T, exact:boolean, match:number, hit:string[]}[]}
@@ -89,8 +112,8 @@ export function createRanker({ stop, stems, phrases }) {
     return matches.sort(
       (x, y) =>
         Number(y.exact) - Number(x.exact) ||
-        y.match - x.match ||
-        (y.row.score ?? 0) - (x.row.score ?? 0),
+        withEvidence(y.match, y.row.value) - withEvidence(x.match, x.row.value) ||
+        (y.row.value ?? y.row.score ?? 0) - (x.row.value ?? x.row.score ?? 0),
     );
   }
   return { rank, words, prepare: fields };

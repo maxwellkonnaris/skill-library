@@ -25,7 +25,8 @@ const embedded = JSON.parse(
 };
 type IndexRow = Pick<
   Skill,
-  "name" | "repo" | "license" | "score" | "stars" | "pushed" | "scripts"
+  "name" | "repo" | "license" | "score" | "stars" | "pushed" | "scripts" |
+  "value" | "value_reasons" | "translation_of"
 > & {
   path: string;
   description: string;
@@ -62,6 +63,9 @@ const indexRows: Skill[] = JSON.parse(
   pushed: r.pushed,
   stars: r.stars,
   score: r.score,
+  value: r.value,
+  value_reasons: r.value_reasons,
+  translation_of: r.translation_of,
   tags: "",
   prompt: "",
   flags: [],

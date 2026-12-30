@@ -691,6 +691,7 @@ function App({ initial }: { initial: Profile }) {
           </button>
         </h3>
         <p className={s.indexed ? "excerpt" : undefined}>{s.desc}</p>
+        {s.indexed && <small className="matches">{s.value_reasons || "No evidence of value recorded"}</small>}
         {s.newerRevision && (
           <small className="matches">
             Newer repository revision in the index
@@ -1776,8 +1777,9 @@ function App({ initial }: { initial: Profile }) {
                       </details>
                     ) : null}
                     <p className="hint">
-                      Catalog score {s.score}/100 · Snapshot {data.index.date}
+                      Format check {s.score}/100 · Snapshot {data.index.date}
                     </p>
+                    <p>{s.value_reasons || "No evidence of value recorded"}</p>
                   </>
                 );
               return (

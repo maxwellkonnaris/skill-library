@@ -2,11 +2,15 @@
 
 import gzip
 import json
+import value
 
-FIELDS = "name repo path description category license stars pushed score revision scripts requirements".split()
+FIELDS = "name repo path description category license stars pushed score revision scripts requirements value value_reasons translation_of".split()
 
 
 def compact(data):
+    # Project older pinned snapshots through the same export rules.
+    if data["skills"] and "value" not in data["skills"][0]:
+        value.annotate(data["skills"])
     rows = [
         {key: row[key] for key in FIELDS}
         for row in data["skills"]

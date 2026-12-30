@@ -51,6 +51,11 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
     {
       input: JSON.stringify([
         ...fixture.rows,
+        { name: "gibberish", description: "quasar blorb", score: 100, value: 0 },
+        { name: "observatory", description: "quasar spectra", score: 1, value: 80,
+          value_reasons: "Repository in 3 curated lists", path: "sky/SKILL.md" },
+        { name: "sternwarte", description: "sterne", path: "i18n/de/sky/SKILL.md",
+          translation_of: "sky/SKILL.md", score: 40, value: 80 },
         {
           name: "mention",
           description: Object.keys(fixture.publishers).join(" "),
@@ -78,6 +83,16 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
     "Skill index",
   );
   const headings = page.locator("#rows > article > div > h2");
+  await query("quasar");
+  assert.equal(await headings.first().innerText(), "observatory");
+  await page.locator("#rows").getByText("Repository in 3 curated lists").waitFor();
+  assert.match(await page.locator("#rows").innerText(), /Format check/);
+  await query("sterne");
+  assert.equal(await headings.first().innerText(), "observatory");
+  await page.locator("#rows").getByText("1 other matching version").click();
+  await page.locator("#rows article article").getByText("sternwarte").waitFor();
+  await query("quasar blorb");
+  assert.equal(await headings.first().innerText(), "gibberish");
   for (const { query: text, expected } of fixture.cases) {
     await query(text);
     const names = (await headings.allTextContents()).slice(0, 5);
@@ -137,6 +152,7 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   await design.locator("h3 button").click();
   const dialog = page.locator("dialog");
   await dialog.getByText(unreviewed, { exact: true }).waitFor();
+  await dialog.getByText(/Format check/).waitFor();
   await dialog.getByText(/requires the desktop edition/).waitFor();
   assert.match(
     await dialog.locator("a").getAttribute("href"),

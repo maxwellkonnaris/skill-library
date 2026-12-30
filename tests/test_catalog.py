@@ -116,6 +116,77 @@ class CatalogTests(unittest.TestCase):
         self.assertIn("statistical", exact["description"].lower())
         self.assertIn("FPGA", exact["versions"][0]["description"])
 
+    def test_outside_evidence_beats_perfect_nonsense_only_for_close_matches(self):
+        self.scan(TEXT.replace("guide", "gibberish").replace("web frontend", "quasar blorb"),
+                  repo="new/nonsense", stars=0, forks=0, pushed="")
+        self.scan(TEXT.replace("guide", "observatory").replace("web frontend", "quasar spectra"),
+                  repo="lab/real", stars=0, forks=0, pushed="")
+        self.db.execute("UPDATE repos SET origins=? WHERE slug='lab/real'",
+                        (json.dumps(["VoltAgent/awesome-agent-skills", "voltagent/awesome-agent-skills"]),))
+        self.db.execute("""UPDATE skills SET evaluation=json_set(evaluation,
+                            '$.instructions',100,'$.completeness',100,'$.portability',100)
+                            WHERE slug='new/nonsense'""")
+        with patch.object(c, "checks", side_effect=AssertionError("unexpected reread")):
+            data = c.snapshot(self.db)
+        real, fake = c.search(data, "quasar")["skills"]
+        self.assertEqual(real["name"], "observatory")
+        self.assertEqual(real["value"], 12)
+        self.assertIn("1 curated list", real["value_reasons"])
+        self.assertEqual(fake["value_reasons"], "No evidence of value recorded")
+        self.assertEqual(fake["format_check"], 80)  # Perfect structure, no adoption or upkeep.
+        fake.update(score=100, format_check=100)
+        real.update(score=1, format_check=1)
+        self.assertEqual(c.ranking.rank([fake, real], "quasar")[0], real)
+        real["value"] = 99
+        self.assertEqual(c.ranking.rank([real, fake], "quasar blorb")[0], fake)
+        self.assertEqual(c.ranking.rank([real, fake], "gibberish")[0], fake)
+
+    def test_only_curated_lists_and_discounted_independent_copies_count(self):
+        self.scan(stars=0, forks=0, pushed="")
+        self.db.execute("UPDATE repos SET origins=?", (json.dumps([
+            "watchlist", "topic:skills", "agent skills research", "github-trending-monthly", "random/list"
+        ]),))
+        self.scan(repo="One/another", n=2)
+        self.scan(repo="fork/mirror", fork=True)
+        def original():
+            return next(r for r in c.snapshot(self.db)["skills"] if r["id"] == self.key)
+        self.assertEqual(original()["value"], 0)
+        self.scan(repo="other/mirror", n=2)
+        self.scan(repo="other/mirror2")
+        self.assertEqual(original()["value"], 11)
+        self.assertIn("1 other owner", original()["value_reasons"])
+        for i in range(8):
+            for owner in ("one", "other"):
+                self.scan(TEXT + str(i), repo=f"{owner}/bundle-{i}")
+        self.assertAlmostEqual(original()["value"], 11 / 3, places=2)
+
+    def test_same_repository_translations_follow_original_even_on_localized_query(self):
+        self.queue_docs(["skills/x/SKILL.md", "i18n/de/skills/x/SKILL.md", "i18n/fr/skills/x/SKILL.md"])
+        self.queue_docs(["i18n/es/skills/x/SKILL.md"], "other/only")
+        for row in self.db.execute("SELECT id,path FROM skills").fetchall():
+            name = row["path"].split("/")[1]
+            text = TEXT.replace("guide", name).replace("web frontend", "malware")
+            self.db.execute("UPDATE skills SET manifest=?,evaluation=? WHERE id=?",
+                            (json.dumps([row["id"]]), json.dumps(c.checks(text, {}, CFG)), row["id"]))
+        data = c.snapshot(self.db)
+        result = c.search(data, "fr")["skills"][0]
+        self.assertEqual(result["path"], "skills/x/SKILL.md")
+        self.assertEqual({r["name"] for r in result["versions"]}, {"fr", "de"})
+        self.assertEqual(result["category"], "Security and privacy")
+        self.assertEqual(c.search(data, "es")["skills"][0]["name"], "es")
+        self.assertEqual(c.search(data, "fr", copies=True)["skills"][0]["name"], "fr")
+
+    def test_large_collections_share_repository_evidence(self):
+        self.scan(pushed="", stars=0, forks=0)
+        row = c.snapshot(self.db)["skills"][0]
+        row["origins"] = ["VoltAgent/awesome-agent-skills"]
+        rows = [dict(row, id=str(i), path=f"{i}/SKILL.md", bundle=str(i)) for i in range(400)]
+        rows.append(dict(row, repo="small/repo", bundle="unshared"))
+        c.value.annotate(rows)
+        self.assertEqual(rows[0]["repo"], "small/repo")
+        self.assertEqual([r["value"] for r in rows[:2]], [12, 6])
+        self.assertIn("400 bundles", rows[1]["value_reasons"])
+
     def test_rank_before_grouping_and_pagination(self):
         def row(name, score, category="x"):
             return dict(

@@ -19,6 +19,27 @@ const example = (name, repo, desc = "") => ({
   pushed: "2026-12-22",
   link: "https://github.com/" + repo,
 });
+test("outside evidence orders close matches without promoting a weak result", () => {
+  const fake = { ...example("gibberish", "new/empty", "quasar blorb"), score: 100, value: 0 };
+  const real = { ...example("observatory", "lab/real", "quasar spectra"), score: 1, value: 99 };
+  const first = (q) => ranked([fake, real], q, profile, [])[0].s;
+  assert.equal(first("quasar"), real);
+  assert.equal(first("quasar blorb"), fake);
+  assert.equal(first("gibberish"), fake);
+  assert.equal(first("new/empty"), fake);
+});
+test("translated matches expand under their original in the same repository", () => {
+  const src = example("guide", "a/repo");
+  const translation = {
+    ...example("leitfaden", "a/repo"),
+    translation_of: src.path,
+    path: "i18n/de/" + src.path,
+  };
+  const hits = ranked([translation, src], "leitfaden", profile, []);
+  assert.equal(hits[0].s, src);
+  assert.deepEqual(hits[0].versions, [translation]);
+  assert.equal(ranked([translation], "leitfaden", profile, [])[0].s, translation);
+});
 test("reviewed sources replace exact index paths, regardless of name or repository case", () => {
   const source = example("guide", "Owner/project");
   const reviewed = {
