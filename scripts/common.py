@@ -308,6 +308,7 @@ def license_name(text):
 
 
 _TERMS = re.compile(r"^(licen[cs]es?|copying|notice|copyright|third[-_]party)(?:$|[._-])", re.I)
+THIRD_PARTY_NOTICE = re.compile(r"third[-_]party[-_]notices(?:-\d+)?(?:\.(?:md|txt|rst|html?))?", re.I)
 
 
 def parent_terms(name, directory):
@@ -338,25 +339,50 @@ def check_license(folder, upstream=None):
             if _TERMS.match(name):
                 terms.append(path)
 
-    found = {}
+    licenses, notices = {}, []
+    notice = None
     for path in terms:
         kind = _TERMS.match(path.name)[1].lower()
-        if kind in {"license", "licence", "copying"}:
-            kind = "license"
-        if (kind not in {"license", "notice"} or kind in found or path.is_symlink()
-                or not path.is_file() or path.parent not in (folder, *folder.parents)):
+        if path.is_symlink() or not path.is_file():
             raise ValueError(f"additional or ambiguous terms require review: {path.name}")
-        found[kind] = path
-    if "license" not in found:
+        if THIRD_PARTY_NOTICE.fullmatch(path.name):
+            if not path.is_relative_to(folder):
+                notices.append(path)
+            continue
+        if path.parent not in (folder, *folder.parents):
+            raise ValueError(f"additional or ambiguous terms require review: {path.name}")
+        if kind in {"license", "licence", "copying"} and path.parent not in licenses:
+            try:
+                licenses[path.parent] = (path, license_name(path.read_text(encoding="utf-8")))
+            except ValueError as exc:
+                raise ValueError(f"{path.relative_to(root)}: {exc}") from exc
+        elif kind == "notice" and notice is None:
+            notice = path
+        else:
+            raise ValueError(f"additional or ambiguous terms require review: {path.name}")
+    if not licenses:
         raise ValueError("missing license")
-    spdx = license_name(found["license"].read_text(encoding="utf-8"))
+    closest, spdx = next(licenses[p] for p in (folder, *folder.parents) if p in licenses)
     header = parse_frontmatter((folder / "SKILL.md").read_text(encoding="utf-8"))
     if not header:
         raise ValueError("invalid SKILL.md header")
     declared = header.get("license")
     if declared is not None and str(declared).lower() not in {spdx.lower(), spdx.lower() + " license"}:
         raise ValueError(f"SKILL.md license conflicts with {spdx}")
-    inherited = {key.upper(): path for key, path in found.items() if path.parent != folder}
+    inherited = {}
+    if closest.parent != folder:
+        inherited["LICENSE"] = closest
+    if notice and notice.parent != folder:
+        inherited["NOTICE"] = notice
+    occupied = {p.name.casefold() for p in folder.iterdir()}
+    for path in sorted(notices, key=lambda p: (-len(p.parts), p.name)):
+        name = path.name
+        number = 1
+        while name.casefold() in occupied:
+            number += 1
+            name = f"THIRD_PARTY_NOTICES-{number}{path.suffix}"
+        inherited[name] = path
+        occupied.add(name.casefold())
     return spdx, inherited
 
 

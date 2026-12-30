@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 from manager import NAME
 from online import API, SLUG
-from common import CODE_EXT, SKIP, _TERMS, check_folder, check_license, parent_terms
+from common import CODE_EXT, SKIP, THIRD_PARTY_NOTICE, _TERMS, check_folder, check_license, parent_terms
 
 MAX_FILES = 100
 MAX_FILE = 2_000_000
@@ -145,6 +145,8 @@ def verify(row):
             raise ValueError(f"{skill} ({', '.join(terms) or 'LICENSE'}): {exc}") from exc
         for name, source in inherited.items():
             files[name] = source.read_bytes()
+            if selected[source.relative_to(root).as_posix()]["mode"] == "100755" or files[name].startswith(b"#!"):
+                scripts.append(name)
             with (folder / name).open("xb") as dest:
                 dest.write(files[name])
         result = check_folder(folder)
@@ -152,7 +154,9 @@ def verify(row):
             raise ValueError("; ".join(result["errors"]))
         if result["meta"]["name"] != row["name"]:
             raise ValueError(f"{skill}: name does not match the index")
+        notices = {p: files[p].decode("utf-8-sig", errors="replace") for p in sorted(files)
+                   if THIRD_PARTY_NOTICE.fullmatch(PurePosixPath(p).name)}
         return files, dict(name=row["name"], repo=repo, path=skill, revision=revision,
-                           license=license_id, files=sorted(files), scripts=sorted(scripts),
+                           license=license_id, notices=notices, files=sorted(files), scripts=sorted(scripts),
                            warnings=result["warnings"], commands=result["commands"],
                            allowed_tools=result["allowed_tools"], unscanned=result["unscanned"])
