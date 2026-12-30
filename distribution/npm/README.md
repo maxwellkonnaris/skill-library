@@ -1,6 +1,6 @@
-# Skill Finder
+# Skill Finder 0.1.0 RC 2
 
-Search 18 bundled assistant skills and 12 candidates, inspect files before installation and export individual skills or collections. This unsigned prerelease runs locally and has no npm runtime dependencies or install scripts.
+Search the full index and the 18 reviewed skills. In desktop mode, review and install eligible index skills and undo an installation. Index skills get automatic checks without manual review. Passing the checks does not prove a skill is safe. This unsigned prerelease runs locally and has no npm runtime dependencies or install scripts.
 
 ## Quick start
 
@@ -13,6 +13,8 @@ npx --yes https://github.com/maxwellkonnaris/skill-library/releases/download/fin
 With Python 3.12 or newer, the launcher opens a private local desktop session in your default browser. It includes the pure Python version of PyYAML. Select **Personalize** to choose an assistant, or try “How many participants do I need?” Quit with the power button. Without a compatible Python interpreter the launcher opens the bundled offline HTML. The offline edition supports search, ratings, collections and downloads. Local folder management and live GitHub discovery require desktop mode.
 
 ## GitHub Packages
+
+The registry still has RC 1. Use the RC 2 release archive for full-index installs.
 
 After [authenticating npm to GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry#authenticating-to-github-packages) with package read access, run
 

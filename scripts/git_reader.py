@@ -52,6 +52,8 @@ class Repository:
             GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="/bin/false",
             GIT_ALLOW_PROTOCOL="https", GIT_NO_LAZY_FETCH="1", GIT_LFS_SKIP_SMUDGE="1",
         )
+        if os.name == "nt":
+            self.env["SystemRoot"] = os.environ["SystemRoot"]
 
     def check(self, output=0):
         if time.monotonic() >= self.deadline:
@@ -79,7 +81,10 @@ class Repository:
                 self.check(out.tell())
             except BaseException:
                 if proc.poll() is None:
-                    os.killpg(proc.pid, signal.SIGKILL)
+                    if os.name == "nt":
+                        proc.kill()
+                    else:
+                        os.killpg(proc.pid, signal.SIGKILL)
                 raise
             if proc.returncode:
                 raise subprocess.CalledProcessError(proc.returncode, ["git", args[0]])
