@@ -4,7 +4,7 @@ Skill Finder opens in your browser and runs on your computer. Start with **Perso
 
 ## Choose a download
 
-[Download Skill Finder 0.1.0](https://github.com/maxwellkonnaris/skill-library/releases/tag/finder-v0.1.0) or [get the npm archive](https://github.com/maxwellkonnaris/skill-library/releases/download/finder-v0.1.0/maxwellkonnaris-skill-finder-0.1.0.tgz).
+[Download Skill Finder 0.2.0](https://github.com/maxwellkonnaris/skill-library/releases/tag/finder-v0.2.0) or [get the npm archive](https://github.com/maxwellkonnaris/skill-library/releases/download/finder-v0.2.0/maxwellkonnaris-skill-finder-0.2.0.tgz).
 
 - **Skill-Finder-Offline.html** works without Python, a server or a login. Save it and open it in a current browser with JavaScript enabled. You can search, save, rate and export individual skills or whole collections. Keep the file in one place. Browser storage for local files varies, and private browsing may discard settings.
 - **Skill-Finder-Linux-x86_64** is the standalone desktop launcher. Allow it to run as a program in your file manager and open it. No FUSE or separate Python is needed. The browser tab connects to a private address on this machine. Use the power icon to quit. With no active tab the launcher normally stops after five minutes.
