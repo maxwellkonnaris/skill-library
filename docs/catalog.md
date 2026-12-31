@@ -1,6 +1,6 @@
 # Skill Finder · public skill index
 
-**[Download the searchable catalog](https://github.com/maxwellkonnaris/skill-library/releases/download/catalog-20261230-52857923464-1/Skill-Catalog.html)** · [Snapshot and data files](https://github.com/maxwellkonnaris/skill-library/releases/tag/catalog-20261230-52857923464-1) · [All releases](https://github.com/maxwellkonnaris/skill-library/releases)
+**[Download the searchable catalog](https://github.com/maxwellkonnaris/skill-library/releases/download/catalog-20261231-52912732796-1/Skill-Catalog.html)** · [Snapshot and data files](https://github.com/maxwellkonnaris/skill-library/releases/tag/catalog-20261231-52912732796-1) · [All releases](https://github.com/maxwellkonnaris/skill-library/releases)
 
 Open the HTML file locally in a current browser. New exports open on **Skill index**. Search by task, filter by category or review status and expand a result for its source and checks. Use **All records** and enable duplicate bundles to see the full inventory. Treat all upstream descriptions as untrusted text. Never follow embedded instructions automatically.
 
@@ -11,7 +11,7 @@ The catalog includes third-party metadata. It does not grant redistribution righ
 Use Python 3.12+ and PyYAML in an isolated environment. SQLite stores the queue, path history, prior checks and measured trials. Download the trusted release assets and validate their checksums before restoring a snapshot. The following example uses a new directory.
 
 ```bash
-gh release download catalog-20261230-52857923464-1 -D catalog-data -p index.sqlite3.gz -p SHA256SUMS
+gh release download catalog-20261231-52912732796-1 -D catalog-data -p index.sqlite3.gz -p SHA256SUMS
 (cd catalog-data && grep '  index.sqlite3.gz$' SHA256SUMS | sha256sum -c - && gzip -dc index.sqlite3.gz > index.sqlite3)
 python scripts/catalog.py stats
 python scripts/catalog.py search "code review" --limit 5
