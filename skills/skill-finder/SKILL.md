@@ -60,7 +60,7 @@ For each pick, give:
 
 If two picks work together, give the order and what each one produces. Add one point where the user should check the result before going on.
 
-End with the index date and offer to check and install the user's choice. Keep the rest short.
+End with the index date and offer to check and install the user's choice. The script looks for a newer index by itself. Mention `index_status` only when it is not the newest list. Keep the rest short.
 
 ## Compare or check a skill
 

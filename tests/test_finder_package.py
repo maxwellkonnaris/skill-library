@@ -61,6 +61,9 @@ rev = 'a'*40
 def get(url, timeout):
     if not isinstance(url, str): url = url.full_url
     if mode == 'offline': raise OSError('offline')
+    if url == 'https://raw.githubusercontent.com/maxwellkonnaris/skill-library/main/app/index-source.json':
+        with (base/'requests.txt').open('a') as log: log.write('latest\n')
+        return io.BytesIO((base/'latest.json').read_bytes())
     if url.endswith('/app-index.json.gz'):
         return io.BytesIO((base/'test.gz').read_bytes() if mode=='refresh' else b'wrong')
     if url.startswith('https://api.github.com/repos/example/tools/git/'):
@@ -127,7 +130,7 @@ class FinderPackage(unittest.TestCase):
         ]
         cls.raw = gzip.compress(json.dumps(dict(rows=rows, date="2026-01-01")).encode())
         cls.sha = hashlib.sha256(cls.raw).hexdigest()
-        (root / "app/index-source.json").write_text(json.dumps(dict(sha256=cls.sha, tag="catalog-1")))
+        (root / "app/index-source.json").write_text(json.dumps(dict(sha256=cls.sha, tag="catalog-20260101-1-1")))
         (root / "test.gz").write_bytes(cls.raw)
         cls.build = [sys.executable, str(root / "scripts/build_release.py"), "--index", str(root / "test.gz")]
         subprocess.run(cls.build, check=True)
@@ -142,7 +145,7 @@ class FinderPackage(unittest.TestCase):
             os.environ,
             HOME=str(self.home),
             USERPROFILE=str(self.home),
-            XDG_CACHE_HOME=str(self.home / "cache"),
+            XDG_CACHE_HOME=str(self.base / "cache"),
             PYTHONPATH="",
             PYTHONUTF8="1",
         )
@@ -154,16 +157,23 @@ class FinderPackage(unittest.TestCase):
         self.source.with_name("run.py").write_bytes(b"raise AssertionError('do not run')")
         (self.base / "LICENSE").write_bytes((ROOT / "LICENSE").read_bytes())
         (self.base / "test.gz").write_bytes(self.raw)
+        self.publish("catalog-20260101-1-1", self.sha)
         with zipfile.ZipFile(self.dist / "skill-finder.zip") as z:
             z.extractall(self.base)
+
+    def publish(self, tag, sha):
+        (self.base / "latest.json").write_text(json.dumps(dict(tag=tag, sha256=sha)))
 
     def cli(self, *args, mode="normal", error=None, direct=False, folder=None):
         program = "find_skills.py" if args[0] in ("search", "show") else "install_skill.py"
         cmd = [RUNTIME, "-S"] + ([] if direct else ["-c", OFFLINE])
+        env = dict(self.env, TEST_MODE=mode)
+        if direct:  # Without the fake network, block the real one.
+            env.update(dict.fromkeys(("HTTPS_PROXY", "https_proxy"), "http://127.0.0.1:9"), NO_PROXY="", no_proxy="")
         result = subprocess.run(
             [*cmd, "scripts/" + program, *args],
             cwd=folder or self.skill,
-            env=dict(self.env, TEST_MODE=mode),
+            env=env,
             capture_output=True,
             encoding="utf-8",
             timeout=45,
@@ -271,7 +281,7 @@ class FinderPackage(unittest.TestCase):
         raw = gzip.compress(json.dumps(data).encode())
         (self.skill / "scripts/app-index.json.gz").write_bytes(raw)
         (self.skill / "scripts/index-source.json").write_text(
-            json.dumps(dict(sha256=hashlib.sha256(raw).hexdigest()))
+            json.dumps(dict(sha256=hashlib.sha256(raw).hexdigest(), tag="catalog-20260101-1-1"))
         )
         other = self.cli("search", "grill-me")["results"]["grill-me"][0]
         self.assertEqual(other["label"], "reviewed at another version")
@@ -284,13 +294,55 @@ class FinderPackage(unittest.TestCase):
         folder = combined / "skill-finder"
         self.cli("search", "demo", folder=folder, mode="offline", error="references/catalog.md")
         self.cli("search", "demo", folder=folder, error="pinned checksum")
-        cache = self.home / "cache/skill-finder" / (self.sha + ".json.gz")
-        cache.parent.mkdir(parents=True)
+        cache = self.base / "cache/skill-finder" / (self.sha + ".json.gz")
+        cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_bytes(b"broken")
         self.cli("search", "demo", folder=folder, mode="refresh")
         self.assertEqual(cache.read_bytes(), self.raw)
         self.cli("search", "demo", folder=folder, mode="offline")
         self.cli("show", KEY, mode="offline", error="offline")
+
+    def test_newer_index(self):
+        def search(mode="refresh"):
+            result = self.cli("search", "demo", mode=mode)
+            return result["index_date"], result["index_status"].split(".")[0]
+
+        newest, unchecked = "This is the newest list", "Could not check for a newer list"
+        unusable = "A newer list exists but could not be used"
+        latest = self.base / "cache/skill-finder/latest.json"
+        self.assertEqual(search(), ("2026-01-01", newest))
+        data = json.loads(gzip.decompress(self.raw))
+
+        def release(tag, **changes):
+            raw = gzip.compress(json.dumps(dict(data, **changes)).encode())
+            (self.base / "test.gz").write_bytes(raw)
+            self.publish(tag, hashlib.sha256(raw).hexdigest())
+            latest.unlink()
+
+        # Used when newer, remembered offline, and requested once a day.
+        release("catalog-20260201-2-1", date="2026-02-01")
+        (self.base / "requests.txt").unlink()
+        self.assertEqual(search(), ("2026-02-01", newest))
+        self.assertEqual(search(), ("2026-02-01", newest))
+        self.assertEqual((self.base / "requests.txt").read_text(), "latest\n")
+        os.utime(latest, (1, 1))
+        self.assertEqual(search("offline"), ("2026-02-01", unchecked))
+        self.assertEqual(search(), ("2026-02-01", newest))
+        # An older list, a wrong checksum, an unknown format and a bad file all keep the bundled list.
+        release("catalog-20250101-9-9", date="2025-01-01")
+        self.assertEqual(search(), ("2026-01-01", newest))
+        for changes in (dict(rows=[]), dict(rows=[{"title": "x"}])):
+            release("catalog-20260301-3-1", date="2026-03-01", **changes)
+            self.assertEqual(search(), ("2026-01-01", unusable))
+        release("catalog-20260401-4-1", date="2026-04-01")
+        self.publish("catalog-20260401-4-1", "0" * 64)
+        self.assertEqual(search(), ("2026-01-01", unusable))
+        for bad in ("<html>", "[]", "null", "{}", " " * 20_000):
+            latest.unlink(missing_ok=True)
+            (self.base / "latest.json").write_text(bad)
+            self.assertEqual(search(), ("2026-01-01", unchecked))
+        self.publish("../../evil", "../../evil")
+        self.assertEqual(search(), ("2026-01-01", newest))
 
     def install_args(self, code):
         return ("install", KEY, "--for", "codex", "--confirm", code, "--accept-license", "--accept-commands")

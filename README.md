@@ -24,6 +24,8 @@ Skill Finder collects them, checks each one and lets you search them all in one 
 
 **4. Change your mind?** Say “undo that”.
 
+**Want newer skills?** `skill-finder` looks for a newer list by itself, about once a day. To update `skill-finder` itself, download it again.
+
 ## Other ways to use it
 
 | To | Use |
