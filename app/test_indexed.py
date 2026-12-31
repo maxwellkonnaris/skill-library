@@ -165,7 +165,7 @@ class VerificationTests(unittest.TestCase):
     def test_license_header_spellings_and_unmodified_installs(self):
         for value, label in [
             (None, ""), ("MIT", ""), ("MIT License", ""),
-            ("Apache-2.0", "Apache-2.0"), ("Apache-2.0 license", "Apache-2.0"),
+            ("MIT-0", "MIT-0"), ("Apache-2.0", "Apache-2.0"), ("Apache-2.0 license", "Apache-2.0"),
             ("Apache License, Version 2.0", "Apache-2.0"), ("Apache 2.0", "Apache-2.0"),
             ("BSD-2-Clause", "BSD-2-Clause"), ("2-clause BSD license", "BSD-2-Clause"),
             ("BSD-3-Clause", "BSD-3-Clause"), ("BSD-3-Clause license", "BSD-3-Clause"),
@@ -239,6 +239,29 @@ class VerificationTests(unittest.TestCase):
         for name, content in review["notices"].items():
             self.assertIn(name, review["files"])
             self.assertEqual((self.target / name).read_bytes(), content.encode())
+
+    def test_parent_licenses_are_checked_listed_and_copied(self):
+        self.github.directories.extend(["LICENSES", "skills/LICENSES"])
+        extra = {"LICENSES/a.txt": self.github.files["LICENSE"],
+                 "skills/LICENSES/vendor/b": (APP.parent / "skills/scientific-problem-selection/LICENSE.txt").read_bytes()}
+        self.github.files.update(extra)
+        review = self.manager.review_index("Codex", self.key)
+        self.manager.install_index("Codex", review["token"], True)
+        for name, data in extra.items():
+            rel = name.removeprefix("skills/")
+            self.assertIn(rel, review["files"])
+            self.assertEqual((self.target / rel).read_bytes(), data)
+
+    def test_invalid_or_oversized_parent_license_collection(self):
+        self.github.directories.append("LICENSES")
+        self.github.files["LICENSES/good"] = self.github.files["LICENSE"]
+        for data, reason in ((b"GPL", "LICENSES/bad: unrecognized"), (b"x" * (indexed.MAX_FILE + 1), "file too large")):
+            with patch.dict(self.github.files, {"LICENSES/bad": data}):
+                self.refuse(reason, self.manager.review_index, "Codex", self.key)
+        with patch.object(indexed, "MAX_TOTAL", sum(map(len, self.github.files.values())) - len(self.github.files["other/private.txt"]) - 1):
+            self.refuse("size limit", self.manager.review_index, "Codex", self.key)
+        self.github.files.update({f"LICENSES/{i}": self.github.files["LICENSE"] for i in range(100)})
+        self.refuse("file count", self.manager.review_index, "Codex", self.key)
 
     def test_local_license_does_not_bypass_ancestor_or_notice_verification(self):
         self.github.files["skills/demo/LICENSE"] = self.github.files["LICENSE"]

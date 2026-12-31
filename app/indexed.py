@@ -64,13 +64,15 @@ def select_files(tree, skill):
     folder = PurePosixPath(skill).parent
     prefix = "" if folder == PurePosixPath(".") else str(folder) + "/"
     parents = set(folder.parents)
+    license_dirs = set()
     files, seen, total = {}, set(), 0
     for item in tree["tree"]:
         path = item["path"]
         posix = PurePosixPath(path)
         ancestor = posix == folder or posix in parents
         terms = posix.parent in parents and parent_terms(posix.name, item["type"] == "tree")
-        if not (path.startswith(prefix) or ancestor or terms):
+        inherited = any(p.parent in parents and p.name.casefold() == "licenses" for p in posix.parents)
+        if not (path.startswith(prefix) or ancestor or terms or inherited):
             continue
         safe_path(path)
         key = unicodedata.normalize("NFC", path).casefold()
@@ -78,7 +80,7 @@ def select_files(tree, skill):
             raise ValueError(f"{path}: duplicate or case-colliding path")
         seen.add(key)
         if terms and item["type"] == "tree":
-            raise ValueError(f"{path}: additional license terms require review")
+            license_dirs.add(posix)
         if item["type"] == "tree" and item["mode"] == "040000":
             continue
         if ancestor or item["type"] != "blob" or item["mode"] not in ("100644", "100755"):
@@ -90,6 +92,9 @@ def select_files(tree, skill):
         if len(files) >= MAX_FILES or total > MAX_TOTAL:
             raise ValueError(f"{path}: folder exceeds file count or size limit")
         files[path] = item
+    for directory in license_dirs:
+        if not any(directory in PurePosixPath(p).parents for p in files):
+            raise ValueError(f"{directory}: empty license directory")
     if skill not in files:
         raise ValueError(f"{skill}: missing from the pinned tree")
     return files
@@ -147,6 +152,7 @@ def verify(row):
             files[name] = source.read_bytes()
             if selected[source.relative_to(root).as_posix()]["mode"] == "100755" or files[name].startswith(b"#!"):
                 scripts.append(name)
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
             with (folder / name).open("xb") as dest:
                 dest.write(files[name])
         result = check_folder(folder)

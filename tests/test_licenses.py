@@ -194,6 +194,58 @@ class LicenseTests(unittest.TestCase):
             with self.subTest(text=text[:15]), self.assertRaises(ValueError):
                 license_name(text)
 
+    def test_apache_variants_with_and_without_closing_notice(self):
+        terms, marker, tail = self.apache.partition("END OF TERMS AND CONDITIONS")
+        original = " ".join(terms.split()) + "\n" + marker + tail
+        revised = original.replace("intentionally submitted to Licensor", "intentionally submitted to the Licensor")
+        alternate = revised.replace("received by Licensor", "received by the Licensor").replace(
+            "NOTICE file, excluding those notices", "NOTICE file, excluding any notices")
+        for text in (original, revised, alternate):
+            terms, marker, notice = text.partition("END OF TERMS AND CONDITIONS")
+            for closing in ("", notice, "\n" + notice[notice.index("Licensed under"):],
+                            notice.split("Copyright ")[0]):
+                with self.subTest(terms=terms[:20], closing=len(closing)):
+                    self.assertEqual(license_name(terms + marker + closing), "Apache-2.0")
+                    with self.assertRaises(ValueError):
+                        license_name(terms.replace("royalty-free", "royalty-bearing") + marker + closing)
+            with self.assertRaises(ValueError):
+                license_name(text + " Extra terms.")
+
+    def test_standard_grants_and_changed_clauses(self):
+        self.assertEqual(license_name(self.mit.replace("MIT License", "The MIT License (MIT)")), "MIT")
+        self.assertEqual(license_name(self.mit.replace("Permission is", "Copyright 2025 X\nPermission is")), "MIT")
+        mit_zero = (self.mit.split(", subject to the following")[0] + ".\n\nTHE SOFTWARE IS PROVIDED"
+                    + self.mit.split("THE SOFTWARE IS PROVIDED")[1])
+        self.assertEqual(license_name(mit_zero.replace("MIT License", "MIT No Attribution")), "MIT-0")
+        isc = """ISC License
+Copyright 2026 Example
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."""
+        self.assertEqual(license_name(isc), "ISC")
+        for text in ("Extra clause\n" + self.mit, self.mit + "\nExtra clause",
+                     self.mit.replace("free of charge", "free of charge, explicitly excluding any books"),
+                     self.mit.replace("Maxwell Konnaris", "X. Noncommercial use only"),
+                     self.mit.replace("Permission is", "Extra clause\nPermission is"),
+                     "GPL", "AGPL", "MPL", "Creative Commons", "custom terms"):
+            with self.subTest(text=text[:100]), self.assertRaises(ValueError):
+                license_name(text)
+
+    def test_parent_license_collection_stays_strict_for_sync(self):
+        (self.repo / "LICENSE").write_text(self.mit)
+        (self.repo / "LICENSES").mkdir()
+        (self.repo / "LICENSES/MIT.txt").write_text(self.mit)
+        with self.assertRaisesRegex(ValueError, "LICENSES"):
+            check_license(self.src, self.repo)
+
     def test_standard_notices_and_headings_preserve_complete_terms(self):
         for notice in ("2020-2026 Example", "2020–2026 Example", "Example", "2026", ""):
             text = "## " + self.mit.replace("2026 Maxwell Konnaris", notice)
