@@ -885,6 +885,10 @@ def export(db, directory):
     kit = bundles.kit()
     bundles.portable(directory / "skill-finder.pyz", kit, data["workflows"], data["papers"])
     (directory / "atlas.json").write_text(json.dumps(kit["atlas"], indent=2), encoding="utf8")
+    # The full machine-readable export above keeps these per-file identifiers.
+    for skill in data["skills"]:
+        for field in ("blob", "body_hash", "bundle"):
+            skill.pop(field, None)
     bundle = base64.b64encode(
         gzip.compress(
             json.dumps(dict(data, kit=kit), separators=(",", ":"), ensure_ascii=False).encode(),

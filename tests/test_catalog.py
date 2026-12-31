@@ -1,3 +1,4 @@
+import base64
 import gzip
 import json
 import re
@@ -460,6 +461,13 @@ class CatalogTests(unittest.TestCase):
             self.assertIn("'=2+2", (out / "catalog.csv").read_text())
             self.assertNotIn("</script><img>", (out / "Skill-Catalog.html").read_text())
             self.assertEqual(len(json.loads((out / "catalog.json").read_text())["skills"]), 1)
+            full = json.loads((out / "catalog.json").read_text())["skills"][0]
+            html = (out / "Skill-Catalog.html").read_text()
+            payload = re.search(r'<script id="data"[^>]*>([^<]+)</script>', html)[1]
+            page = json.loads(gzip.decompress(base64.b64decode(payload)))
+            for key in ("blob", "body_hash", "bundle"):
+                full.pop(key)
+            self.assertEqual(page["skills"], [full])
             with self.assertRaises(FileExistsError):
                 c.export(self.db, out)
 

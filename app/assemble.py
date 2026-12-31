@@ -1,6 +1,7 @@
 """Compile a checked catalog and self-contained HTML without running skill code."""
 
 import base64
+import gzip
 import hashlib
 import importlib.metadata
 import sysconfig
@@ -16,11 +17,12 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent
 ROOT = APP.parent
 OUT = APP / "build"
-MAX_CATALOG_BYTES = 256 * 1024 * 1024
+MAX_CATALOG_BYTES = 64 * 1024 * 1024
+MAX_UNPACKED_BYTES = 256 * 1024 * 1024
 sys.path.insert(0, str(ROOT / "scripts"))
 from common import check_library, check_folder, CODE_EXT, first_sentence
 from build_release import add_folder
-from app_index import compact, compress
+from app_index import compress
 
 
 def read(path):
@@ -32,8 +34,8 @@ def build_index(*, require_full=False):
     tag = pin["tag"]
     if not re.fullmatch(r"catalog-[0-9-]+", tag):
         raise ValueError("Invalid catalog tag")
-    cache = OUT / (tag + ".json")
-    url = f"https://github.com/maxwellkonnaris/skill-library/releases/download/{tag}/catalog.json"
+    cache = OUT / (tag + ".app-index.json.gz")
+    url = f"https://github.com/maxwellkonnaris/skill-library/releases/download/{tag}/app-index.json.gz"
     mode = os.environ.get("SKILL_FINDER_INDEX", "auto")
     if mode not in ("auto", "sample", "full"):
         raise ValueError("SKILL_FINDER_INDEX must be auto, sample or full")
@@ -42,13 +44,12 @@ def build_index(*, require_full=False):
     raw = None
     if mode != "sample":
         if cache.is_file():
-            raw = cache.read_bytes()
+            with cache.open("rb") as source:
+                raw = source.read(MAX_CATALOG_BYTES + 1)
         else:
             try:
                 with urllib.request.urlopen(url, timeout=90) as response:
                     raw = response.read(MAX_CATALOG_BYTES + 1)
-                    if len(raw) > MAX_CATALOG_BYTES:
-                        raise ValueError("Catalog exceeds the download size limit")
             except OSError:
                 if require_full or mode == "full":
                     raise
@@ -56,16 +57,22 @@ def build_index(*, require_full=False):
     if raw is None:
         index = json.loads(read(APP / "index-sample.json"))
     else:
+        if len(raw) > MAX_CATALOG_BYTES:
+            raise ValueError("Index exceeds the download size limit")
         if hashlib.sha256(raw).hexdigest() != pin["sha256"]:
-            raise ValueError(f"SHA-256 mismatch for {tag}/catalog.json")
-        index = compact(json.loads(raw))
+            raise ValueError(f"SHA-256 mismatch for {tag}/app-index.json.gz")
+        with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+            unpacked = stream.read(MAX_UNPACKED_BYTES + 1)
+        if len(unpacked) > MAX_UNPACKED_BYTES:
+            raise ValueError("Index exceeds the unpacked size limit")
+        index = json.loads(unpacked)
         if require_full and not index["rows"]:
             raise ValueError("Release builds require a nonempty full index")
         if not cache.is_file():
             cache.write_bytes(raw)
     print(f"Embedding {len(index['rows'])} indexed skills from {index['date']}.")
     return dict(date=index["date"], sample=raw is None,
-                gzip=base64.b64encode(compress(index)).decode("ascii"))
+                gzip=base64.b64encode(compress(index) if raw is None else raw).decode("ascii"))
 
 
 def verify_release_html():
