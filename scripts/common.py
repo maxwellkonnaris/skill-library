@@ -286,24 +286,64 @@ def folder_hash(folder, extra=None):
     return h.hexdigest()
 
 
+_APACHE_TERMS = {
+    "09ae9bf1886f530f7338889ef805f37b288ec6adedd1e1e32058921acf05a782",
+    "5f7cd6cdb8a4be188eb60de4a55b30ce5a69716e81b249934ff0894a64a864d3",
+    "560f13496f4f10ca16556ee9fba68ca081856e06c9a363f2a9d40bea49de12bd",
+}
+_APPENDIX = {
+    "12119615a06e595d091182c333b3e095c7c2e63f69c6999d665152490a0f9471",
+    "317d67f9aa29d7bc3f0965a4cd360b3f5fffa2e999e945a14b917ef7c8478531",
+    "48b0b358c1f962b783d8d4619e7c361e4328e0ebb4b20beefa81045563acab81",
+    "5d499572af0f0a043b6dd90f8869cef57fae95419c3bf027dfe83e8a8733ce27",
+    "fd4d83b1eba72ca8d683ffdcd4067fbe568ca7c9ef5af05e2f6d132236ec5725",
+}
+_GRANTS = {
+    "fe2a9817987f862eaced948f0468c7f51d2fedfc48c5c505b246a49a3870e9a5": "MIT",
+    "6c0fe4001061a2cc11528179f3e52bd7d864efdbc714965aef4b7c61aecb4adc": "MIT-0",
+    "4829cc8e654be69dd1edcebedbda21758a239c230e38f532d6bf4b0adc1a0427": "ISC",
+}
+_NOTICE = (
+    'Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file '
+    'except in compliance with the License. You may obtain a copy of the License at '
+    'http://www.apache.org/licenses/LICENSE-2.0 Unless required by applicable law or agreed to '
+    'in writing, software distributed under the License is distributed on an "AS IS" BASIS, '
+    'WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License '
+    'for the specific language governing permissions and limitations under the License.'
+)
+_EXTRA = re.compile(
+    r"\b(only|except|non-?commercial|commercial|prohibit\w*|forbid\w*|must|may not|not permitted|"
+    r"permission|restrict\w*|proprietary|confidential|subject to)\b", re.I)
+
+
+def _copyright_ok(line):
+    return len(line) <= 200 and not _EXTRA.search(line)
+
+
 def license_name(text):
     """Match complete reviewed terms with whitespace normalized, never just the title."""
     def fingerprint(s):
         return hashlib.sha256(" ".join(s.split()).encode()).hexdigest()
 
     text = re.sub(r"^#{1,6}[ \t]+", "", text.strip())
-    mit = re.fullmatch(r"MIT License\s+Copyright \(c\)[^\r\n]*\s+(Permission is hereby .*)",
-                       text, re.DOTALL)
-    if mit and fingerprint(mit[1]) == "fe2a9817987f862eaced948f0468c7f51d2fedfc48c5c505b246a49a3870e9a5":
-        return "MIT"
-    terms, marker, appendix = text.partition("APPENDIX: How to apply the Apache License to your work.")
-    if marker:
-        appendix = re.sub(
-            r"(?m)^[ \t]*Copyright (?:\(c\) )?(?:\[yyyy\]|\d{4}(?:[-–]\d{4})?)[ \t]+[^\r\n]+",
-            "Copyright [yyyy] [name of copyright owner]", appendix, count=1,
-        )
-    if fingerprint(terms + marker + appendix) == "0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645":
-        return "Apache-2.0"
+    grant = re.fullmatch(
+        r"(?:(?:(?:The )?MIT License(?: \(MIT\))?|MIT No Attribution(?: License)?|"
+        r"ISC License(?: \(ISC\))?)\s+)?((?:Copyright [^\r\n]+\s+){1,5})(Permission .*)",
+        text, re.S)
+    if grant and fingerprint(grant[2]) in _GRANTS and all(
+            _copyright_ok(line) for line in grant[1].splitlines() if line.strip()):
+        return _GRANTS[fingerprint(grant[2])]
+    terms, end, tail = text.partition("END OF TERMS AND CONDITIONS")
+    if end and fingerprint(terms) in _APACHE_TERMS:
+        appendix = re.match(
+            r"\s*(APPENDIX:.*?)(?=\s+(?:Copyright |Licensed under)|\s*\Z)", tail, re.S)
+        if appendix and fingerprint(appendix[1]) in _APPENDIX:
+            tail = tail[appendix.end():]
+        owner = re.match(r"\s*(Copyright [^\r\n]+)", tail)
+        if owner and _copyright_ok(owner[1]):
+            tail = tail[owner.end():]
+        if not tail.strip() or " ".join(tail.split()) == _NOTICE:
+            return "Apache-2.0"
     raise ValueError("unrecognized or modified license terms; review before redistribution")
 
 
@@ -315,7 +355,7 @@ def parent_terms(name, directory):
     return name.casefold() == "licenses" if directory else bool(_TERMS.match(name))
 
 
-def _license_files(folder, upstream):
+def _license_files(folder, upstream, *, index=False):
     """Check all terms before applying the caller's header policy."""
     folder = Path(folder).absolute()
     root = Path(upstream).absolute() if upstream else folder
@@ -339,10 +379,30 @@ def _license_files(folder, upstream):
             if _TERMS.match(name):
                 terms.append(path)
 
-    licenses, notices = {}, []
+    licenses, notices, inherited = {}, [], {}
     notice = None
     for path in terms:
         kind = _TERMS.match(path.name)[1].lower()
+        if (index and path.parent in folder.parents and path.name.casefold() == "licenses"
+                and not path.is_symlink() and path.is_dir()):
+            files = []
+            for entry in path.rglob("*"):
+                if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                    raise ValueError(f"{entry.name}: invalid license entry")
+                if entry.is_file():
+                    files.append(entry)
+            if not files:
+                raise ValueError(f"{path.name}: empty license directory")
+            for entry in files:
+                try:
+                    license_name(entry.read_text(encoding="utf-8"))
+                except ValueError as exc:
+                    raise ValueError(f"{entry.relative_to(root).as_posix()}: {exc}") from exc
+                dest = entry.relative_to(path.parent).as_posix()
+                if dest.casefold() in {name.casefold() for name in inherited}:
+                    raise ValueError(f"{dest}: duplicate inherited license")
+                inherited[dest] = entry
+            continue
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"additional or ambiguous terms require review: {path.name}")
         if THIRD_PARTY_NOTICE.fullmatch(path.name):
@@ -366,7 +426,6 @@ def _license_files(folder, upstream):
     header = parse_frontmatter((folder / "SKILL.md").read_text(encoding="utf-8"))
     if not header:
         raise ValueError("invalid SKILL.md header")
-    inherited = {}
     if closest.parent != folder:
         inherited["LICENSE"] = closest
     if notice and notice.parent != folder:
@@ -394,6 +453,7 @@ def check_license(folder, upstream=None):
 
 _INDEX_HEADERS = {
     "MIT": r"MIT",
+    "MIT-0": r"MIT-0",
     "ISC": r"ISC",
     "Apache-2.0": r"Apache(?:-2\.0| (?:License,? )?(?:Version )?2\.0)",
     "BSD-2-Clause": r"BSD[- ]2[- ]Clause|2[- ]Clause BSD",
@@ -417,7 +477,7 @@ def index_license_fields(repo_license, declared):
 
 
 def check_index_license(folder, upstream):
-    spdx, inherited, header = _license_files(folder, upstream)
+    spdx, inherited, header = _license_files(folder, upstream, index=True)
     if "license" not in header:
         return spdx, inherited, ""
     fields = index_license_fields(spdx, header["license"] if header["license"] is not None else "")
