@@ -1,0 +1,28 @@
+{
+  "name": "skill-finder-local",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gif": "node readme-gif.mjs",
+    "check": "tsc --noEmit",
+    "build": "npm run check && node build.mjs",
+    "build:release": "npm run check && node build.mjs --release",
+    "test": "node --experimental-strip-types --test search.test.mjs paper.test.mjs"
+  },
+  "dependencies": {
+    "fflate": "0.8.4",
+    "lucide-react": "1.95.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
+  }
+}

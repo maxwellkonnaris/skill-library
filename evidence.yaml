@@ -1,0 +1,15 @@
+# Skills or skill collections that a published benchmark or study has tested.
+# Only a path-specific study earns points. Collection studies are context only.
+# Add an entry when you read a paper or benchmark that evaluated a skill.
+#
+#   repo   GitHub repo (owner/name)
+#   path   optional folder inside the repo; leave out to cover every skill in the repo
+#   note   what was tested and the result
+#   url    the paper or benchmark
+
+- repo: K-Dense-AI/scientific-agent-skills
+  note: Part of setups scoring 84–98% on BixBench-Verified-50 (Zhang, bioRxiv 2026). Phylo reported 65.3% separately using older Opus 4.6 without skill libraries. Both model and skills differed, so this was not a controlled comparison of skill effects.
+  url: https://www.biorxiv.org/content/10.64898/2026.04.28.721523v1.full
+- repo: GPTomics/bioSkills
+  note: Part of the agent setup scoring 98% on BixBench-Verified-50 (Zhang, bioRxiv 2026)
+  url: https://www.biorxiv.org/content/10.64898/2026.04.28.721523v1.full

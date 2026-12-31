@@ -1,0 +1,12 @@
+.cache/
+dist/
+__pycache__/
+node_modules/
+app/build/
+app/playwright-report/
+app/test-results/
+*.spec
+.venv/
+/catalog-data/
+*.text.sqlite3*
+/.skill-finder/

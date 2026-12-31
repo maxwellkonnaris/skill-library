@@ -1,0 +1,81 @@
+name: Update public skill catalog
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new catalog prerelease after verification
+        required: true
+        type: boolean
+        default: false
+      resume:
+        description: Continue the current queue without a new GitHub search
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: public-catalog
+  cancel-in-progress: false
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install pyyaml
+      - run: python -m unittest discover -s tests
+      - name: Continue the newest published database
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          previous=$(gh release list --exclude-drafts --limit 100 --json tagName --jq '[.[] | select(.tagName|startswith("catalog-"))][0].tagName // empty')
+          test -n "$previous"
+          mkdir catalog-data
+          gh release download "$previous" -p index.sqlite3.gz -p SHA256SUMS -D catalog-data
+          cd catalog-data
+          grep -E '^[a-f0-9]{64}  index\.sqlite3\.gz$' SHA256SUMS | sha256sum -c -
+          gzip -dc index.sqlite3.gz > index.sqlite3
+      - name: Read public sources and export
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RESUME: ${{ inputs.resume }}
+        run: |
+          set -euo pipefail
+          opts=()
+          if [ "$RESUME" = true ]; then opts+=(--resume); fi
+          python scripts/catalog.py crawl "${opts[@]}"
+          python scripts/catalog.py export snapshot
+          (cd snapshot && sha256sum -c SHA256SUMS)
+          cat snapshot/summary.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: catalog
+          path: snapshot/
+          if-no-files-found: error
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: index
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: catalog
+          path: snapshot
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          (cd snapshot && sha256sum -c SHA256SUMS)
+          tag="catalog-$(date -u +%Y%m%d)-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" snapshot/* --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Skill Finder catalog · $(date -u +%F)" \
+            --notes "Open Skill-Catalog.html locally. Descriptive checks prioritize review. No installation or safety approval is implied. See summary.json for coverage."

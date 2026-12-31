@@ -1,0 +1,46 @@
+name: Sync skills
+
+# Pull the latest version of every skill in sources.yaml and open a pull request
+# with the changes and a safety report. Nothing reaches main until you merge it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [sources.yaml]  # adding or removing a skill triggers a sync right away
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - run: python scripts/sync.py
+      - name: Show the sync report
+        if: always()
+        run: cat reports/sync-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Check for library changes
+        id: library
+        shell: bash
+        run: |
+          set -euo pipefail
+          changes=$(git status --porcelain --untracked-files=all -- skills.lock.json CATALOG.md skills/)
+          if [[ -n "$changes" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Open or update the pull request
+        if: steps.library.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: skill-sync
+          commit-message: "Sync skills from upstream"
+          title: "Skill updates"
+          body-path: reports/sync-report.md
+          labels: skill-sync
+          delete-branch: true

@@ -1,0 +1,1561 @@
+<style>
+  [hidden] {
+    display: none !important;
+  }
+  body {
+    background: #f7f8f5;
+    color: #183e35;
+  }
+  main {
+    max-width: 1410px;
+    padding: 0 clamp(16px, 4vw, 62px) 56px;
+  }
+  #nav {
+    display: flex;
+    gap: 26px;
+    border-bottom: 1px solid #cedbd4;
+    overflow: auto;
+    white-space: nowrap;
+  }
+  #nav button {
+    padding: 14px 0 12px;
+    background: none;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    font-size: 14px;
+    color: #50665e;
+    font-weight: 600;
+  }
+  #nav button[aria-pressed="true"] {
+    color: #086047;
+    border-color: #08785a;
+  }
+  #explore h1,
+  #papers h1,
+  #trends h1,
+  #team h1,
+  #compare h1 {
+    font-size: clamp(32px, 4vw, 44px);
+    margin: 26px 0 8px;
+  }
+  #explore h2,
+  #team h2,
+  #compare h2 {
+    font:
+      normal 28px/1.2 Georgia,
+      serif;
+    letter-spacing: -0.6px;
+  }
+  #explore h3,
+  #compare h3,
+  #team h3 {
+    font-size: 16px;
+    letter-spacing: -0.2px;
+    margin: 19px 0 8px;
+  }
+  #explore p,
+  #team p,
+  #compare p {
+    font-size: 14px;
+  }
+  #toolbar,
+  #advanced {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 1fr auto auto;
+    align-items: end;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  #toolbar label,
+  #papers label,
+  #trends label,
+  #advanced label,
+  #team label {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+    color: #425e56;
+    font-weight: 600;
+  }
+  #toolbar :is(input, select, button),
+  #papers :is(input, select),
+  #trends :is(input, select),
+  #advanced select,
+  #team select {
+    font-size: 14px;
+    font-weight: 400;
+    padding: 10px;
+    height: 42px;
+    color: #17352f;
+  }
+  #paperRows {
+    display: grid;
+    gap: 14px;
+    overflow-wrap: anywhere;
+  }
+  #paperRows .paper {
+    min-width: 0;
+  }
+  #paperRows h2 {
+    margin: 8px 0;
+    font:
+      normal 23px/1.25 Georgia,
+      serif;
+  }
+  #paperRows .paper p {
+    max-width: 90ch;
+  }
+  #papers label {
+    min-width: 0;
+  }
+  #trends .filters {
+    grid-template-columns: 1fr 1.6fr 1.2fr 2fr;
+  }
+  #trendRows article {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 14px 18px;
+  }
+  #trendRows .score {
+    align-self: center;
+    font-size: 17px;
+  }
+  #trendRows .line {
+    margin: 0;
+    gap: 6px;
+  }
+  @media (max-width: 780px) {
+    #trends .filters {
+      grid-template-columns: 1fr 1.4fr;
+    }
+    #trendRows article {
+      grid-template-columns: 48px minmax(0, 1fr);
+      padding: 12px;
+    }
+    #trendRows .line {
+      grid-column: 2;
+    }
+  }
+  #advanced {
+    grid-template-columns: repeat(3, 1fr);
+    margin: 12px 0 0;
+    background: #eaf0eb;
+    padding: 14px;
+    border-radius: 12px;
+  }
+  #explore .countline {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin: 14px 0;
+    color: #526961;
+    font-size: 13px;
+  }
+  #explore .countline details {
+    margin: 0;
+    max-width: 680px;
+  }
+  #explore summary {
+    font-size: 13px;
+  }
+  #layout {
+    display: grid;
+    grid-template-columns: minmax(250px, 29%) 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  #picks,
+  #profile,
+  .paper {
+    background: white;
+    border: 1px solid #d5dfd8;
+    border-radius: 14px;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  #picks {
+    overflow: hidden;
+  }
+  #picks button.result {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid #e2e9e3;
+    border-radius: 0;
+    padding: 15px 18px;
+    color: #183e35;
+    overflow-wrap: anywhere;
+  }
+  #picks button.result[aria-pressed="true"] {
+    box-shadow: inset 4px 0 #127755;
+    background: #e1f0e7;
+  }
+  .result span,
+  .result b {
+    display: block;
+  }
+  .result b {
+    font-size: 15px;
+  }
+  .result small {
+    display: block;
+    margin: 4px 0;
+    color: #526a62;
+    font-size: 12px;
+  }
+  .eyebrow,
+  .tag {
+    font:
+      600 11px/1.5 system-ui,
+      sans-serif;
+    letter-spacing: 0.9px;
+    text-transform: uppercase;
+    color: #21674e;
+  }
+  .result .eyebrow {
+    font-size: 10px;
+    letter-spacing: 0.7px;
+    margin-bottom: 4px;
+  }
+  #profile,
+  .paper {
+    padding: clamp(15px, 2.2vw, 30px);
+  }
+  .between,
+  .chips,
+  .pages {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pages {
+    padding: 10px;
+    font-size: 12px;
+  }
+  .pages button,
+  .compact {
+    font-size: 13px;
+    padding: 7px 11px;
+  }
+  .chips {
+    justify-content: flex-start;
+    margin: 10px 0;
+    gap: 6px;
+  }
+  .chip {
+    background: #edf2f0;
+    padding: 4px 10px;
+    border-radius: 20px;
+    color: #34564a;
+    font-size: 12px;
+    text-decoration: none;
+  }
+  .chip:hover {
+    text-decoration: underline;
+  }
+  .sourceLink {
+    font-size: 13px;
+    text-underline-offset: 3px;
+  }
+  .accent,
+  .accent:hover {
+    color: white;
+    background: #11644d;
+    border-color: #11644d;
+  }
+  #profile .question {
+    margin-top: 12px;
+    font-family: Georgia, serif;
+    font-size: 18px;
+    line-height: 1.4;
+    color: #183e35;
+  }
+  #profile .diagram {
+    border-radius: 12px;
+    background:
+      radial-gradient(#cbded3 0.8px, transparent 0.8px) 0 0/15px 15px,
+      #f1f6f2;
+    border: 1px solid #dbe6de;
+    padding: 18px 14px;
+    margin: 9px 0;
+    display: grid;
+    gap: 9px;
+  }
+  .handoff {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(95px, 1.5fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 9px;
+  }
+  .handoff a {
+    font-size: 12px;
+    color: #356554;
+    text-align: center;
+    text-decoration: none;
+    position: relative;
+    line-height: 1.3;
+    padding: 0 2px 6px;
+    border-bottom: 1.5px solid #5c8c77;
+  }
+  .handoff a:after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: -4.5px;
+    width: 7px;
+    height: 7px;
+    border-top: 1.5px solid #5c8c77;
+    border-right: 1.5px solid #5c8c77;
+    transform: rotate(45deg);
+  }
+  .handoff a:hover {
+    text-decoration: underline;
+  }
+  .hub {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(82px, 1.35fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+  }
+  .hub > .node:first-child {
+    grid-column: 1;
+    grid-row: 1 / span var(--branches);
+  }
+  .hub .handoff {
+    grid-column: 2/4;
+    grid-template-columns: minmax(82px, 1.35fr) minmax(0, 1fr);
+  }
+  .hub .handoff a.back:after {
+    left: 0;
+    right: auto;
+    transform: rotate(-135deg);
+  }
+  .hub .handoff a.back {
+    border-bottom-style: dashed;
+  }
+  .node {
+    box-shadow: 0 2px 3px #1a4d3010;
+    border: 1px solid #a7c3b2;
+    padding: 11px 6px;
+    font-weight: 600;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .node[aria-pressed="true"] {
+    background: #166149;
+    color: white;
+    border-color: #166149;
+  }
+  .rolebox {
+    border: 1px solid #d5dfd8;
+    border-radius: 10px;
+    padding: 14px 17px;
+    margin-top: 8px;
+  }
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 10px 0 0;
+  }
+  .fields small,
+  .mini {
+    display: block;
+    font-size: 12px;
+    color: #60766d;
+  }
+  .fields div {
+    font-size: 13px;
+  }
+  .fact {
+    display: grid;
+    grid-template-columns: 32% 1fr;
+    gap: 10px;
+    align-items: baseline;
+    border-top: 1px solid #e1e8e3;
+    padding: 9px 0;
+    font-size: 13px;
+  }
+  .fact .chips {
+    margin: 0;
+  }
+  .note {
+    background: #f9f2de;
+    border-radius: 8px;
+    color: #664e20;
+    padding: 10px 14px;
+    font-size: 13px;
+    margin: 12px 0;
+  }
+  #compareBox {
+    display: grid;
+    gap: 12px;
+    margin-top: 20px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  }
+  #teamChoose {
+    max-width: 400px;
+    margin: 18px 0;
+  }
+  #rolesPlan {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+    gap: 12px;
+    margin: 14px 0 24px;
+  }
+  #rolesPlan h3 {
+    margin: 6px 0;
+  }
+  #rolesPlan .paper {
+    padding: 18px;
+  }
+  #rolesPlan select {
+    width: 100%;
+  }
+  #team .paper h3 {
+    margin: 3px 0;
+  }
+  #team .paper {
+    margin-bottom: 10px;
+  }
+  #explore a:hover,
+  #team a:hover,
+  #compare a:hover {
+    text-decoration: underline;
+  }
+  @media (max-width: 920px) {
+    #toolbar {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    #toolbar label:first-child {
+      grid-column: span 2;
+    }
+    #layout {
+      grid-template-columns: minmax(210px, 32%) 1fr;
+    }
+    .fields {
+      grid-template-columns: 1fr;
+    }
+    .node {
+      font-size: 12px;
+    }
+  }
+  @media (max-width: 710px) {
+    #layout {
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    #picks .resultList {
+      max-height: 236px;
+      overflow: auto;
+    }
+    #toolbar,
+    #advanced {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    #nav {
+      gap: 10px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    #nav button {
+      font-size: 12px;
+    }
+    #profile .diagram {
+      padding: 12px 7px;
+    }
+    #toolbar > button:last-child {
+      grid-column: 1/-1;
+      height: 32px;
+      padding: 4px;
+    }
+    .handoff {
+      gap: 6px;
+      grid-template-columns: 1fr 1.05fr 1fr;
+    }
+    .handoff a {
+      font-size: 11px;
+    }
+    .fact {
+      grid-template-columns: 1fr;
+      gap: 3px;
+    }
+    #date {
+      font-size: 11px;
+    }
+    #profile {
+      scroll-margin-top: 10px;
+    }
+  }
+</style>
+<nav id="nav" aria-label="Catalog views">
+  <button data-tab="library" aria-pressed="true">Skill index</button>
+  <button data-tab="explore">Workflows</button>
+  <button data-tab="studio">Atlas &amp; bundles</button>
+  <button data-tab="papers">Papers &amp; evidence</button>
+  <button data-tab="feed">My research</button>
+  <button data-tab="trends">Trending</button>
+  <button data-tab="team">Suggested teams</button>
+  <button data-tab="compare" id="compareTab">Compare (0)</button>
+</nav>
+<!-- STUDIO -->
+<div id="papers" hidden>
+  <h1>Papers &amp; evidence</h1>
+  <p>
+    Reviewed studies summarize reported results. Discovery candidates contain unverified clues from
+    publication metadata. A linked repository may be a dependency or a citation.
+  </p>
+  <div class="filters">
+    <label
+      >Search papers<input type="search" id="paperQ" placeholder="Try debate, failure rates or a DOI"
+    /></label>
+    <label
+      >Evidence<select id="paperScope">
+        <option value="all">All papers</option>
+        <option value="reviewed">Reviewed studies</option>
+        <option value="independent">Independent reports</option>
+        <option value="candidates">Discovery candidates</option>
+      </select></label
+    >
+    <label
+      >Reported measure<select id="paperMeasure">
+        <option value="">All measures</option>
+      </select></label
+    >
+    <label
+      >Architecture<select id="paperArch">
+        <option value="">All architectures</option>
+      </select></label
+    >
+  </div>
+  <div class="line">
+    <span id="paperCount" aria-live="polite"></span
+    ><button class="compact" id="paperSave">Download results JSON</button>
+  </div>
+  <div id="paperRows"></div>
+  <div class="foot">
+    <button id="paperPrev">Previous</button><span id="paperPage"></span><button id="paperNext">Next</button>
+  </div>
+</div>
+<div id="trends" hidden>
+  <h1>Trending on GitHub</h1>
+  <p>Explore all languages. See which repositories kept appearing and which made GitHub’s monthly list.</p>
+  <div class="filters" id="trendControls">
+    <label>Month (UTC)<select id="trendMonth"></select></label>
+    <label>Ranking<select id="trendList"></select></label>
+    <label
+      >Catalog matches<select id="trendMatch">
+        <option value="">All repositories</option>
+        <option value="skills">With skills</option>
+        <option value="workflows">With workflows</option>
+      </select></label
+    >
+    <label
+      >Search repositories<input type="search" id="trendQuery" placeholder="Owner or repository"
+    /></label>
+  </div>
+  <p id="trendCoverage"></p>
+  <div id="trendCount" class="line" aria-live="polite"></div>
+  <div id="trendRows" class="paper"></div>
+</div>
+<div id="explore" hidden>
+  <h1>Explore agent workflows</h1>
+  <div class="between">
+    <p>See who does what, follow the handoffs and check the original instructions.</p>
+    <button class="compact accent" id="buildBundle">Build a project bundle</button>
+  </div>
+  <div id="toolbar">
+    <label
+      >Search workflows<input id="wq" type="search" placeholder="Try Arbor, replication or reviewer"
+    /></label>
+  </div>
+  <div id="advanced" hidden></div>
+  <div id="also" class="chips" hidden></div>
+  <div class="countline">
+    <span id="wc" aria-live="polite">Reading the snapshot…</span>
+    <details>
+      <summary>Coverage and evidence</summary>
+      <p id="coverageText"></p>
+      <p>
+        Source guides summarize pinned instructions. Automatic labels are clues from individual files. A
+        mention can describe a tool or an example. A dispatch cue may be conditional. Neither proves
+        execution. Hybrid combines multiple architecture labels. Unknown means the inspected material did not
+        establish an answer.
+      </p>
+      <p>
+        Links open untrusted third-party files on GitHub. Read them before using any instructions. Review
+        status may reflect missing files or licensing uncertainty. No workflow was run or benchmarked here.
+      </p>
+    </details>
+  </div>
+  <div id="layout">
+    <div id="picks"></div>
+    <div id="profile"></div>
+  </div>
+</div>
+<div id="compare" hidden>
+  <h1>Compare workflows</h1>
+  <button id="downloadCompare" class="compact" hidden>Download comparison JSON</button>
+  <p>Select up to three profiles to compare their roles, handoffs and scientific evidence.</p>
+  <div id="compareBox"></div>
+</div>
+<div id="team" hidden>
+  <h1>Suggested teams</h1>
+  <p>
+    Start with a scientific question. Compare documented workflows with a possible combination of individual
+    skills.
+  </p>
+  <label id="teamChoose">Research task<select id="taskChoice"></select></label>
+  <h2>Related workflows</h2>
+  <p id="teamContext">Source guides and automatic matches for this task.</p>
+  <div id="teamMatches"></div>
+  <h2>Proposed combination</h2>
+  <p>
+    Pick the roles you want. Checked skills include files. Other sources are saved as links for review. These
+    combinations are untested.
+  </p>
+  <div id="rolesPlan"></div>
+  <div class="chips">
+    <button id="teamBundle" class="compact accent">Add selected roles to my bundle</button>
+    <span id="teamCount" class="mini" aria-live="polite"></span>
+  </div>
+</div>
+<script>
+  function openExplorer(records, skills, stats, trends = {}, kit, papers = []) {
+    const selected = new Set(),
+      filters = {},
+      perPage = 9;
+    let hits = [],
+      active = null,
+      start = 0;
+    const groups = [
+      "Task",
+      "Architecture",
+      "Role",
+      "Coordination",
+      "Verification",
+      "Human involvement",
+      "Framework",
+      "Evidence",
+      "kind",
+      "signal",
+      "diagram",
+    ];
+    const names = { kind: "File type", signal: "Source type", diagram: "Diagram" };
+    const labels = (r, k) =>
+      k === "Role"
+        ? r.roles.map((a) => a[0])
+        : k === "kind" || k === "signal" || k === "diagram"
+          ? [r[k]]
+          : Object.keys(r.tags[k] || {});
+    const normalize = (t) => t.toLowerCase().replace(/[-_]+/g, " ");
+    function queryTerms(q) {
+      const { stop, aliases, phrases } = stats.workflows.query;
+      let text = q
+        .toLowerCase()
+        .replace(/\b(?:multiple|multi)[\s_-]*agents?\b/g, "multiagent")
+        .replace(/[\s\-_?!,;:]+/g, " ")
+        .trim();
+      for (const [phrase, canonical] of Object.entries(phrases))
+        text = text.replace(new RegExp("\\b" + phrase + "\\b", "g"), canonical);
+      const words = text.split(" ").filter(Boolean);
+      const terms = words
+        .filter((w) => !stop.includes(w))
+        .map((w) => (Object.hasOwn(aliases, w) ? aliases[w] : w));
+      return terms.length ? terms : words;
+    }
+    function matchesQuery(r, terms) {
+      return terms.every((t) =>
+        t === "multiagent"
+          ? r.keywords.includes("multi-agent")
+          : r.searchText.includes(t) ||
+            (!stats.workflows.query.concepts.includes(t) && r.vocabulary?.includes(t)),
+      );
+    }
+    function ranked(rows, terms) {
+      if (!terms.length) return rows;
+      const sources = new Set(rows.map((r) => r.source));
+      const score = (r) =>
+        r.weight +
+        terms.reduce(
+          (n, t) => n + 8 * normalize(r.name).includes(t) + 6 * r.early.some((v) => v.includes(t)),
+          0,
+        );
+      return rows.filter((r) => !sources.has(r.similarTo)).sort((a, b) => score(b) - score(a));
+    }
+    function button(box, name, action, cls = "compact") {
+      const b = el(box, "button", name, cls);
+      b.onclick = action;
+      return b;
+    }
+    function link(parent, text, href, cls = "sourceLink") {
+      if (!/^https:\/\/github\.com\//.test(href)) return el(parent, "span", text);
+      const a = el(parent, "a", text, cls);
+      a.href = href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      return a;
+    }
+    function ref(parent, r, num, text, cls) {
+      const cell = r.kind === "Notebook",
+        suffix = cell ? " · cell " + num : "";
+      const a = link(
+        parent,
+        (text || "Line " + num + " ↗") + suffix,
+        r.source + (num && !cell ? "#L" + num : ""),
+        cls,
+      );
+      a.title = r.path + (cell ? " · cell " : " · line ") + num;
+      return a;
+    }
+    function tab(id) {
+      for (const b of $("nav").children) {
+        const yes = b.dataset.tab === id;
+        $(b.dataset.tab).hidden = !yes;
+        b.setAttribute("aria-pressed", yes);
+      }
+      if (id === "compare") comparison();
+      if (id === "team") teams(true);
+      if (id === "feed") studio.feed();
+      if (id === "papers") showPapers();
+      window.scrollTo(0, 0);
+    }
+    for (const b of $("nav").children) b.onclick = () => tab(b.dataset.tab);
+    function openRepo(repo, kind) {
+      if (kind === "workflows") {
+        tab("explore");
+        for (const filter of Object.values(filters)) filter.value = "";
+        $("wq").value = "repo:" + repo;
+        refresh();
+      } else {
+        tab("library");
+        $("status").value = "all";
+        $("copies").checked = true;
+        $("cat").value = "";
+        $("q").value = "repo:" + repo;
+        $("q").dispatchEvent(new Event("input"));
+      }
+    }
+    const month = $("trendMonth"),
+      list = $("trendList"),
+      matches = new Map();
+    for (const [key, rows] of [
+      ["skills", skills],
+      ["workflows", records],
+    ]) {
+      for (const row of rows) {
+        const id = row.repo.toLowerCase();
+        if (!matches.has(id)) matches.set(id, { skills: 0, workflows: 0 });
+        matches.get(id)[key]++;
+      }
+    }
+    function showTrends() {
+      const batch = trends[month.value],
+        coverage = batch.coverage;
+      const [period, day] = list.value.split("/");
+      const snapshot = day && batch[period][day];
+      const entries = new Map();
+      for (const type of ["monthly", "daily"]) {
+        for (const [date, sample] of Object.entries(batch[type])) {
+          for (const row of sample.rows) {
+            const id = row.repo.toLowerCase();
+            if (!entries.has(id)) entries.set(id, { id, ...row, daily: [], monthly: [] });
+            entries.get(id)[type].push({ date, ...row, source: sample.source });
+          }
+        }
+      }
+      const query = $("trendQuery").value.toLowerCase().trim(),
+        kind = $("trendMatch").value;
+      const rows = snapshot
+        ? snapshot.rows.map((r) => ({ ...entries.get(r.repo.toLowerCase()), ...r }))
+        : [...entries.values()].sort((a, b) => b.daily.length - a.daily.length || a.id.localeCompare(b.id));
+      const hits = rows.filter((r) => r.id.includes(query) && (!kind || matches.get(r.id)?.[kind]));
+      const info = $("trendCoverage");
+      info.textContent =
+        coverage.days +
+        " of " +
+        coverage.expected +
+        " daily lists collected · " +
+        coverage.monthly_dates.length +
+        (coverage.monthly_dates.length === 1 ? " monthly snapshot. " : " monthly snapshots. ") +
+        (coverage.missing.length ? "Missing days include " + coverage.missing.join(", ") + ". " : "") +
+        (snapshot
+          ? "Ranked by GitHub on " + day + ". "
+          : "Sorted by days on the daily list. A zero means the repo appeared only in a monthly snapshot.");
+      if (snapshot)
+        link(info, snapshot.source.includes("/blob/") ? "Archived list ↗" : "Live list ↗", snapshot.source);
+      $("trendCount").textContent =
+        fmt(hits.length) +
+        " of " +
+        fmt(rows.length) +
+        " repositories · Catalog matches reflect partial scans. Popularity does not establish quality.";
+      const box = $("trendRows");
+      box.replaceChildren();
+      if (!hits.length) el(box, "section", "No matching repositories. Try a different ranking or filter.");
+      for (const r of hits) {
+        const card = el(box, "article");
+        const badge = el(card, "div", snapshot ? "#" + r.rank : r.daily.length, "score");
+        el(badge, "small", snapshot ? "rank" : r.daily.length === 1 ? "day" : "days");
+        const main = el(card, "div");
+        link(el(main, "strong"), r.repo + " ↗", "https://github.com/" + r.repo, "repoLink");
+        const notes = [];
+        if (snapshot && r.stars != null)
+          notes.push(fmt(r.stars) + " stars " + (period === "monthly" ? "this month" : "today"));
+        if (r.daily.length) notes.push("Best daily rank #" + Math.min(...r.daily.map((d) => d.rank)));
+        if (r.monthly.length) notes.push("Monthly #" + r.monthly[0].rank + " on " + r.monthly[0].date);
+        el(main, "div", notes.join(" · "), "meta");
+        const history = el(main, "details");
+        el(history, "summary", "Dates and sources");
+        for (const type of ["monthly", "daily"]) {
+          for (const d of r[type]) {
+            const source = d.source.includes("/blob/") ? "archive" : "live page";
+            link(el(history, "div"), d.date + " · " + type + " #" + d.rank + " · " + source + " ↗", d.source);
+          }
+        }
+        const buttons = el(card, "div", "", "line");
+        for (const [kind, n] of Object.entries(matches.get(r.id) || {})) {
+          if (n)
+            button(buttons, fmt(n) + " " + (n === 1 ? kind.slice(0, -1) : kind), () =>
+              openRepo(r.repo, kind),
+            );
+        }
+        const status = batch.inspection[r.id];
+        if (status !== "inspected")
+          el(buttons, "small", status === "queued" ? "Inspection queued" : "Tree unavailable");
+        else if (!buttons.children.length) el(buttons, "small", "No catalog matches");
+      }
+    }
+    function changeMonth() {
+      list.replaceChildren(new Option("Whole month", "all"));
+      for (const type of ["monthly", "daily"]) {
+        for (const day of Object.keys(trends[month.value][type])) {
+          list.add(new Option((type === "monthly" ? "Monthly" : "Daily") + " · " + day, type + "/" + day));
+        }
+      }
+      showTrends();
+    }
+    for (const key of Object.keys(trends).sort().reverse()) month.add(new Option(key, key));
+    if (month.value) {
+      month.onchange = changeMonth;
+      list.onchange = $("trendMatch").onchange = $("trendQuery").oninput = showTrends;
+      changeMonth();
+    } else {
+      $("trendControls").hidden = true;
+      $("trendCoverage").textContent =
+        "No Trending lists in this snapshot. Run the trending command and export again.";
+    }
+    const s = stats.workflows;
+    $("coverageText").textContent =
+      fmt(s.guides) +
+      " manually mapped source guides. The workflow scanner read " +
+      fmt(s.skill_reads) +
+      " skill files and " +
+      fmt(s.additional_reads - s.skill_reads) +
+      " other files." +
+      (s.scanned_skills
+        ? " The regular crawler also analyzed " +
+          fmt(s.scanned_skills) +
+          " skill records. There may be overlap."
+        : "") +
+      " The full index has " +
+      fmt(stats.paths) +
+      " skill paths. Coverage is partial. File size limits, unavailable sources and scanning budgets can leave gaps.";
+    for (const [i, k] of groups.entries()) {
+      const label = el($(i < 3 ? "toolbar" : "advanced"), "label", names[k] || k);
+      const select = el(label, "select");
+      select.add(
+        new Option(
+          {
+            Task: "All tasks",
+            Architecture: "All architectures",
+            Role: "All roles",
+            Framework: "All frameworks",
+            kind: "All file types",
+            signal: "All source types",
+          }[k] || "Any",
+          "",
+        ),
+      );
+      for (const v of [...new Set(records.flatMap((r) => labels(r, k)))].sort()) select.add(new Option(v, v));
+      select.onchange = refresh;
+      filters[k] = select;
+    }
+    const more = button($("toolbar"), "More filters", () => {
+      $("advanced").hidden = !$("advanced").hidden;
+      more.setAttribute("aria-expanded", !$("advanced").hidden);
+      updateFilterLabel();
+    });
+    more.setAttribute("aria-expanded", "false");
+    function reset() {
+      for (const s of Object.values(filters)) s.value = "";
+      $("wq").value = "";
+      refresh();
+    }
+    button($("toolbar"), "Reset", reset);
+    $("wq").oninput = refresh;
+    function updateFilterLabel() {
+      const advancedCount = groups.slice(3).filter((k) => filters[k].value).length;
+      more.textContent =
+        ($("advanced").hidden ? "More filters" : "Fewer filters") +
+        (advancedCount ? " (" + advancedCount + ")" : "");
+    }
+    function refresh() {
+      updateFilterLabel();
+      const terms = queryTerms($("wq").value);
+      const also = $("also");
+      also.replaceChildren();
+      const query = $("wq").value.trim().toLowerCase();
+      const repo = query.startsWith("repo:") ? query.slice(5).trim() : null;
+      also.hidden = !terms.length || repo !== null;
+      if (!also.hidden) {
+        const topics = new Set(
+          terms.flatMap((t) => (Object.hasOwn(stats.workflows.topics, t) ? stats.workflows.topics[t] : [])),
+        );
+        for (const topic of [...topics].slice(0, 3))
+          button(also, "Related topic · " + topic, () => {
+            $("wq").value = topic;
+            refresh();
+          });
+        const taskTerms = terms.filter((t) => t !== "multiagent").join(" ");
+        if (taskTerms)
+          button(also, "Search skills for “" + taskTerms.slice(0, 60) + "”", () => {
+            tab("library");
+            $("q").value = taskTerms === "experimentation" ? "experimental design" : taskTerms;
+            $("status").value = "ranked";
+            $("cat").value = "";
+            $("q").dispatchEvent(new Event("input"));
+          });
+      }
+      hits = records.filter(
+        (r) =>
+          (repo !== null ? r.repo.toLowerCase() === repo : matchesQuery(r, terms)) &&
+          groups.every((k) => !filters[k].value || labels(r, k).includes(filters[k].value)),
+      );
+      if (repo === null) hits = ranked(hits, terms);
+      start = 0;
+      active = hits[0];
+      render();
+    }
+    function show(r) {
+      active = r;
+      for (const [i, b] of [...$("picks").querySelectorAll(".result")].entries())
+        b.setAttribute("aria-pressed", hits[start + i] === active);
+      detail();
+      if (matchMedia("(max-width:710px)").matches) $("profile").scrollIntoView({ block: "start" });
+    }
+    function render() {
+      const list = $("picks");
+      list.replaceChildren();
+      $("wc").textContent =
+        fmt(hits.length) +
+        " of " +
+        fmt(records.length) +
+        " profiles · " +
+        hits.filter((r) => r.summary).length +
+        " source guides";
+      const box = el(list, "div", null, "resultList");
+      for (const r of hits.slice(start, start + perPage)) {
+        const b = button(box, "", () => show(r), "result");
+        b.setAttribute("aria-pressed", active === r);
+        el(b, "span", r.signal + " · " + r.kind, "eyebrow");
+        el(b, "b", r.name);
+        el(b, "small", r.repo);
+        el(
+          b,
+          "span",
+          labels(r, "Task").slice(0, 2).join(" · ") ||
+            labels(r, "Architecture").slice(0, 2).join(" · ") ||
+            "Inspect source",
+          "mini",
+        );
+      }
+      if (hits.length > perPage) {
+        const foot = el(list, "div", null, "pages");
+        function move(n) {
+          start += n;
+          active = hits[start];
+          render();
+          list.scrollIntoView({ block: "nearest" });
+        }
+        button(foot, "Previous", () => move(-perPage)).disabled = !start;
+        el(foot, "span", 1 + start / perPage + " / " + Math.ceil(hits.length / perPage));
+        button(foot, "Next", () => move(perPage)).disabled = start + perPage >= hits.length;
+      }
+      if (!hits.length) {
+        el(box, "p", "No matches. Try fewer filters.").style.padding = "12px";
+        $("profile").replaceChildren();
+        button($("profile"), "Clear filters", reset);
+        return;
+      }
+      detail();
+    }
+    function tags(box, r, k) {
+      const group = el(box, "div", null, "chips");
+      for (const [key, n] of Object.entries(r.tags[k] || {})) ref(group, r, n, key, "chip");
+      if (!group.childElementCount) el(group, "span", "Unknown", "mini");
+    }
+    function fact(box, title) {
+      const row = el(box, "div", null, "fact");
+      el(row, "strong", title);
+      return el(row, "div");
+    }
+    function paperLink(parent, text, url) {
+      if (!/^https:\/\//.test(url)) return;
+      const a = el(parent, "a", text, "sourceLink");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+    }
+    function studyDetails(box, study, summary) {
+      const d = el(box, "details");
+      el(d, "summary", summary);
+      for (const k of ["baseline", "design", "cost", "uncertainty", "replication", "failures"])
+        fact(d, k[0].toUpperCase() + k.slice(1)).textContent = study[k];
+      paperLink(d, study.title || "Read the evaluation ↗", study.reference);
+    }
+    for (const [id, items] of [
+      ["paperMeasure", papers.flatMap((p) => p.study?.facets || [])],
+      ["paperArch", papers.flatMap((p) => p.architectures)],
+    ])
+      for (const value of [...new Set(items)].sort()) el($(id), "option", value).value = value;
+    let paperStart = 0;
+    function showPapers() {
+      const terms = normalize($("paperQ").value).split(/\s+/).filter(Boolean);
+      const scope = $("paperScope").value,
+        measure = $("paperMeasure").value,
+        arch = $("paperArch").value;
+      const rows = papers.filter((p) => {
+        if (
+          (scope === "reviewed" && !p.study) ||
+          (scope === "candidates" && p.study) ||
+          (scope === "independent" && p.study?.type !== "Independent report")
+        )
+          return false;
+        if ((measure && !p.study?.facets.includes(measure)) || (arch && !p.architectures.includes(arch)))
+          return false;
+        const value = normalize(JSON.stringify(p));
+        return terms.every((t) => value.includes(t));
+      });
+      const holder = $("paperRows"),
+        reviewed = rows.filter((p) => p.study).length;
+      holder.replaceChildren();
+      $("paperCount").textContent = reviewed + " reviewed · " + (rows.length - reviewed) + " candidates";
+      $("paperSave").disabled = !rows.length;
+      $("paperSave").onclick = () => studio.json("papers.json", rows);
+      $("paperPrev").disabled = paperStart === 0;
+      $("paperNext").disabled = paperStart + 10 >= rows.length;
+      $("paperPage").textContent = rows.length
+        ? paperStart + 1 + "–" + Math.min(paperStart + 10, rows.length) + " of " + rows.length
+        : "No matches. Try fewer filters.";
+      for (const p of rows.slice(paperStart, paperStart + 10)) {
+        const card = el(holder, "div", null, "paper"),
+          s = p.study;
+        el(
+          card,
+          "div",
+          [s?.type || "Discovery candidate", p.year, p.workflow].filter(Boolean).join(" · "),
+          "eyebrow",
+        );
+        el(card, "h2", p.title);
+        const labels = el(card, "div", null, "chips");
+        for (const label of [...p.architectures, ...p.cues]) el(labels, "span", label, "chip");
+        if (s) {
+          el(card, "strong", s.metric);
+          el(card, "p", s.result);
+          el(card, "p", s.replication, "mini");
+          studyDetails(card, s, "Baseline, design, cost and limitations");
+        } else {
+          for (const excerpt of p.excerpts) el(card, "p", "Abstract excerpt · " + excerpt, "mini");
+          if (!p.repositories.length) el(card, "p", "No GitHub link found in the material checked.", "mini");
+        }
+        const actions = el(card, "div", null, "chips");
+        paperLink(actions, "Read paper ↗", p.reference);
+        for (const repo of p.repositories) {
+          link(actions, repo + " ↗", "https://github.com/" + repo);
+          if (!s && records.some((r) => r.repo.toLowerCase() === repo.toLowerCase()))
+            button(actions, "Browse " + repo, () => openRepo(repo, "workflows"));
+        }
+        const profile = p.source && bySource.get(p.source.toLowerCase());
+        if (profile) {
+          button(actions, "Explore workflow", () => jump(profile));
+          button(actions, "Save reference", () => studio.add(profile));
+          compareButton(actions, profile);
+        }
+        if (p.origins.length) {
+          const provenance = el(card, "details");
+          el(provenance, "summary", "Discovery sources (" + p.origins.length + ")");
+          for (const origin of p.origins)
+            paperLink(
+              el(provenance, "div"),
+              [origin.provider, origin.topic, origin.checked.slice(0, 10)].join(" · ") + " ↗",
+              origin.linksFrom,
+            );
+        }
+      }
+    }
+    for (const id of ["paperQ", "paperScope", "paperMeasure", "paperArch"])
+      $(id).oninput = () => {
+        paperStart = 0;
+        showPapers();
+      };
+    for (const [id, step] of [
+      ["paperPrev", -10],
+      ["paperNext", 10],
+    ])
+      $(id).onclick = () => {
+        paperStart += step;
+        showPapers();
+        $("paperCount").scrollIntoView();
+      };
+    function evidence(box, r) {
+      el(box, "h3", "Scientific evidence");
+      el(
+        box,
+        "p",
+        "Links show what the source reports. No performance claim has been verified here.",
+        "mini",
+      );
+      const e = r.tags.Evidence || {};
+      for (const study of r.studies)
+        studyDetails(box, study, study.type + " · " + study.metric + " · " + study.result);
+      el(box, "h4", "Mentions in the pinned file");
+      if (r.studies.length)
+        el(
+          box,
+          "p",
+          "Unknown here means the file has no matching label. See the studies above for reported measurements.",
+          "mini",
+        );
+      const fields = {
+        "Paper or preprint": ["Paper link"],
+        Implementation: ["Implementation"],
+        "Worked example": ["Example"],
+        Benchmark: ["Benchmark"],
+        "Single-agent baseline": ["Single-agent baseline"],
+        "Cost control": ["Cost control"],
+        "Independent reproduction": ["Independent reproduction"],
+        "Failure cases": ["Failure discussion"],
+        "Other checks": ["Verification checklist", "Test limits"],
+      };
+      for (const [title, keys] of Object.entries(fields)) {
+        const row = fact(box, title),
+          found = keys.find((key) => e[key]);
+        if (found) ref(row, r, e[found], r.summary ? found + " ↗" : "Mention ↗");
+        else el(row, "span", "Unknown", "mini");
+      }
+    }
+    function compareButton(box, r) {
+      const on = selected.has(r);
+      const b = button(
+        box,
+        on ? "Remove from comparison" : selected.size >= 3 ? "Comparison full" : "+ Compare",
+        () => {
+          if (on) selected.delete(r);
+          else if (selected.size < 3) selected.add(r);
+          $("compareTab").textContent = "Compare (" + selected.size + ")";
+          if (active) detail();
+          if (!$("papers").hidden) showPapers();
+          comparison();
+        },
+        on ? "compact" : "compact accent",
+      );
+      b.disabled = !on && selected.size >= 3;
+    }
+    function graph(box, r) {
+      el(box, "h3", r.summary ? "How the work moves" : "Roles and possible links");
+      if (!r.roles.length) {
+        el(box, "p", "No named roles were extracted. Check the source before inferring a team.");
+        return;
+      }
+      el(
+        box,
+        "p",
+        r.edges.length
+          ? r.summary
+            ? "Select a role to inspect it. Each arrow links to the source for that handoff."
+            : "Follow an arrow to inspect its source. Caller means the invoking role was unspecified. Nodes can also be tools or processing steps."
+          : "Role cues only. The scan found no explicit handoff between them.",
+      );
+      const graph = el(box, "div", null, "diagram"),
+        nodes = [],
+        covered = new Set(),
+        panel = el(box, "div", null, "rolebox");
+      function node(parent, name) {
+        const b = button(parent, name, () => choose(name), "node");
+        nodes.push([name, b]);
+        covered.add(name);
+      }
+      const lead = r.edges[0]?.[0];
+      if (lead && r.edges.length > 1 && r.edges.every(([a, b]) => a === lead || b === lead)) {
+        const hub = el(graph, "div", null, "hub");
+        const partners = [...new Set(r.edges.map(([a, b]) => (a === lead ? b : a)))];
+        hub.style.setProperty("--branches", partners.length);
+        node(hub, lead);
+        for (const partner of partners) {
+          const row = el(hub, "div", null, "handoff"),
+            paths = el(row, "div");
+          paths.style.display = "grid";
+          paths.style.gap = "12px";
+          for (const [a, b, n, what] of r.edges.filter(([a, b]) => a === partner || b === partner)) {
+            const arrow = ref(paths, r, n, what, a === lead ? "arrow" : "arrow back");
+            arrow.setAttribute("aria-label", a + " to " + b + " — " + what);
+          }
+          node(row, partner);
+        }
+      } else
+        for (const [a, b, n, what] of r.edges) {
+          const row = el(graph, "div", null, "handoff");
+          node(row, a);
+          ref(row, r, n, what, "arrow");
+          node(row, b);
+        }
+      const others = r.roles.filter(([name]) => !covered.has(name));
+      if (others.length) {
+        const row = el(graph, "div", null, "chips");
+        for (const [name] of others) node(row, name);
+      }
+      function choose(name) {
+        const [, n, duty, input, output, tools] = r.roles.find((a) => a[0] === name);
+        for (const [x, b] of nodes) b.setAttribute("aria-pressed", x === name);
+        panel.replaceChildren();
+        const top = el(panel, "div", null, "between");
+        el(top, "strong", name);
+        ref(top, r, n, "View instructions ↗");
+        el(
+          panel,
+          "p",
+          duty ||
+            "Possible role from the source text. Check the linked lines for instructions and responsibilities.",
+        );
+        const fields = el(panel, "div", null, "fields");
+        for (const [k, v] of [
+          ["Input", input],
+          ["Output", output],
+          ["Tools", tools],
+        ]) {
+          const col = el(fields, "div");
+          el(col, "small", k);
+          el(col, "span", v || "Unknown");
+        }
+        for (const [field, num] of Object.entries(r.pointers?.[name] || {}))
+          ref(el(panel, "div"), r, num, "Inspect " + field.replaceAll("_", " ") + " ↗");
+        for (const [a, b, num, what] of r.edges.filter(([a, b]) => a === name || b === name)) {
+          const line = el(panel, "div", null, "mini");
+          line.style.marginTop = "7px";
+          ref(line, r, num, a + " → " + b + " · " + what + " ↗");
+        }
+      }
+      choose(r.edges[0]?.[1] && !r.summary ? r.edges[0][1] : r.roles[0][0]);
+    }
+    function detail() {
+      const r = active,
+        box = $("profile");
+      box.replaceChildren();
+      if (!r) return;
+      const h = el(box, "div", null, "between");
+      el(h, "span", r.signal + " · " + r.kind, "eyebrow");
+      compareButton(h, r);
+      el(box, "h2", r.name);
+      ref(box, r, r.line, r.repo + " ↗");
+      const actions = el(box, "div", null, "chips");
+      button(actions, "Save to bundle", () => studio.add(r));
+      button(actions, "Download profile", () => studio.json("workflow.json", r));
+      if ($("wq").value && !$("wq").value.trim().toLowerCase().startsWith("repo:")) {
+        const terms = queryTerms($("wq").value);
+        const why = terms.map((t) =>
+          t === "multiagent" ? r.signal : r.searchText.includes(t) ? t + " in profile" : t + " in source",
+        );
+        el(box, "p", "Matched " + why.join(" · "), "mini");
+      }
+      if (r.alternatives?.length) {
+        const copies = el(box, "details");
+        el(copies, "summary", "Similar sources (" + r.alternatives.length + ")");
+        r.alternatives.forEach((url) => link(el(copies, "div"), url.split("/blob/")[0] + " ↗", url));
+      }
+      if (r.status.toLowerCase() === "review")
+        el(box, "div", "Needs review · Check missing files and licensing before use.", "note");
+      if (r.summary) el(box, "p", r.summary);
+      else {
+        el(box, "strong", r.diagram, "mini");
+        el(box, "p", r.path, "mini");
+        el(
+          box,
+          "p",
+          {
+            "Dispatch cue":
+              "A line appears to delegate work. Check whether the instruction applies to this task.",
+            Mention: "This file mentions agents. It may describe a technique without using it.",
+            "Link cue": "The scanner found a possible dependency. Confirm the endpoints in context.",
+            Resource: "This file may support an agent workflow. Its role is unverified.",
+          }[r.signal],
+        );
+      }
+      tags(box, r, "Architecture");
+      if (r.question) el(box, "p", r.question, "question");
+      graph(box, r);
+      if (r.connections.length) {
+        el(box, "h3", "Repository file map");
+        el(
+          box,
+          "p",
+          "Arrows indicate file references at this revision. Inferred matches use a unique filename. Execution order is unknown.",
+          "mini",
+        );
+        for (const file of r.connections) {
+          const row = el(box, "div", null, "chips");
+          ref(row, r, file.line, file.kind + " · " + r.path.split("/").pop() + " →");
+          link(row, file.path + " ↗", file.source);
+        }
+      }
+      if (r.caution) {
+        const note = el(box, "div", r.caution + " ", "note");
+        ref(note, r, r.cautionLine, "Context ↗");
+      }
+      el(box, "h3", "Workflow details");
+      for (const k of ["Task", "Coordination", "Verification", "Human involvement", "Framework"])
+        tags(fact(box, k), r, k);
+      evidence(box, r);
+      const source = fact(box, "Pinned source");
+      link(source, r.path + " · " + r.revision.slice(0, 8) + " ↗", r.source);
+      el(box, "p", "Source status · " + r.status + ". Inspect before use.", "mini");
+      const siblings = records.filter(
+        (x) => x !== r && x.repo.toLowerCase() === r.repo.toLowerCase() && x.revision === r.revision,
+      );
+      if (siblings.length) {
+        const group = el(box, "details");
+        el(group, "summary", "Other files at this revision (" + siblings.length + ")");
+        for (const x of siblings) button(el(group, "div"), x.path, () => jump(x));
+      }
+    }
+    function jump(r) {
+      tab("explore");
+      reset();
+      start = Math.floor(hits.indexOf(r) / perPage) * perPage;
+      active = r;
+      render();
+      $("layout").scrollIntoView();
+    }
+    function comparison() {
+      $("downloadCompare").hidden = !selected.size;
+      $("downloadCompare").onclick = () => studio.json("comparison.json", [...selected]);
+      const box = $("compareBox");
+      box.replaceChildren();
+      if (!selected.size) {
+        button(box, "Browse workflows", () => tab("explore"));
+        return;
+      }
+      for (const r of selected) {
+        const col = el(box, "div", null, "paper");
+        el(col, "div", r.signal, "eyebrow");
+        el(col, "h2", r.name);
+        ref(col, r, r.line, r.repo + " ↗");
+        const actions = el(col, "div", null, "chips");
+        button(actions, "Open", () => jump(r));
+        compareButton(actions, r);
+        if (r.summary) el(col, "p", r.summary);
+        for (const k of groups.slice(0, 7)) {
+          el(col, "h3", k);
+          if (k === "Role") {
+            const group = el(col, "div", null, "chips");
+            for (const [name, n] of r.roles) ref(group, r, n, name, "chip");
+            if (!r.roles.length) el(group, "span", "Unknown", "mini");
+          } else tags(col, r, k);
+        }
+        el(col, "h3", "Handoffs");
+        if (!r.edges.length) el(col, "p", "Unknown");
+        for (const [a, b, n, what] of r.edges) ref(el(col, "div"), r, n, a + " → " + b + " · " + what);
+        evidence(col, r);
+      }
+    }
+
+    const plans = {
+      "Statistical analysis": [
+        ["Design reviewer", "experimental-design", "Check units, sampling and confounding."],
+        ["Analyst", "statistical-analysis", "Specify the estimand and fit the analysis."],
+        ["Figure reviewer", "scientific-visualization", "Check that figures show the right quantities."],
+        ["Critic", "peer-review", "Challenge the interpretation and uncertainty."],
+      ],
+      "Hypothesis generation": [
+        ["Evidence researcher", "literature-review", "Collect competing findings."],
+        ["Hypothesis lead", "hypothesis-generation", "State falsifiable alternatives."],
+        ["Critic", "scientific-critical-thinking", "Find evidence that distinguishes the alternatives."],
+      ],
+      Experimentation: [
+        ["Hypothesis lead", "hypothesis-generation", "Define the predictions to test."],
+        ["Designer", "experimental-design", "Identify controls, units and measurements."],
+        ["Power analyst", "statistical-power", "Check precision under stated assumptions."],
+        ["Reviewer", "peer-review", "Challenge the plan before collecting data."],
+      ],
+      "Literature review": [
+        ["Researcher", "literature-review", "Screen sources and collect evidence."],
+        ["Citation checker", "citation-management", "Check each reference and identifier."],
+        ["Critic", "scientific-critical-thinking", "Inspect evidence quality and contradictions."],
+      ],
+      Replication: [
+        [
+          "Analyst",
+          "statistical-analysis",
+          "Reconstruct the analysis independently from a frozen specification.",
+        ],
+        ["Code reviewer", "critical-code-reviewer", "Trace logic and dependencies."],
+        ["Reviewer", "peer-review", "Explain discrepancies before interpreting agreement."],
+      ],
+      "Peer review": [
+        ["Methods reviewer", "statistical-analysis", "Audit inference and model assumptions."],
+        ["Citation checker", "citation-management", "Trace key claims to primary sources."],
+        ["Lead reviewer", "peer-review", "Synthesize findings while retaining dissent."],
+      ],
+    };
+    for (const task of Object.keys(plans)) $("taskChoice").add(new Option(task, task));
+    $("taskChoice").onchange = () => teams(false);
+    function teams(followSearch) {
+      const scoped = followSearch && ($("wq").value.trim() || Object.values(filters).some((s) => s.value));
+      const terms = scoped ? queryTerms($("wq").value).filter((t) => t !== "multiagent") : [];
+      const tasks = Object.keys(plans);
+      const preferred =
+        tasks.find((t) => t === filters.Task.value) ||
+        tasks.find((t) => terms.some((term) => normalize(t).includes(term))) ||
+        hits.flatMap((r) => labels(r, "Task")).find((t) => tasks.includes(t));
+      if (scoped && preferred) $("taskChoice").value = preferred;
+      const task = $("taskChoice").value,
+        box = $("rolesPlan"),
+        matches = $("teamMatches");
+      const picks = [];
+      const selection = () => picks.filter((p) => p.include.checked).map((p) => p.value());
+      function updateCount() {
+        const rows = selection(),
+          n = rows.filter((x) => x.skill).length;
+        $("teamBundle").disabled = !rows.length;
+        $("teamCount").textContent = n + " with files · " + (rows.length - n) + " for reference";
+      }
+      $("teamBundle").onclick = () => studio.addTeam(task, selection());
+      box.replaceChildren();
+      matches.replaceChildren();
+      const related = (scoped ? hits : records).filter((r) => labels(r, "Task").includes(task));
+      $("teamContext").textContent = scoped
+        ? "Based on your workflow search and filters. Change the research task to browse the full index."
+        : "Source guides and automatic matches for this task.";
+      if (!related.length) el(matches, "p", "No matching workflow for this task and selection.");
+      for (const r of related.slice(0, 4)) {
+        const row = el(matches, "div", null, "paper between");
+        el(row, "strong", r.name + " · " + r.signal);
+        button(row, "View workflow", () => jump(r));
+      }
+      const available = skills.filter(
+        (r) => r.status === "ranked" && r.source.startsWith("https://github.com/"),
+      );
+      const context = terms.filter((t) => !normalize(task).includes(t) && t.length > 2);
+      const plan = [...plans[task]];
+      if (scoped && related.length) {
+        const tags = new Set(related.flatMap((r) => [...labels(r, "Verification"), ...labels(r, "Task")]));
+        const extras = [
+          [
+            "Replication",
+            "Replication reviewer",
+            "critical-code-reviewer",
+            "Check implementation details that can block a rerun.",
+          ],
+          [
+            "Visualization",
+            "Figure reviewer",
+            "scientific-visualization",
+            "Validate the presentation of estimates and uncertainty.",
+          ],
+          ["Critique", "Critic", "scientific-critical-thinking", "Challenge assumptions and conclusions."],
+          [
+            "Literature review",
+            "Evidence researcher",
+            "literature-review",
+            "Assess the evidence behind the proposed analysis.",
+          ],
+        ];
+        for (const [cue, ...assignment] of extras) {
+          if (tags.has(cue) && !plan.some(([role, key]) => role === assignment[0] || key === assignment[1]))
+            plan.push(assignment);
+        }
+      }
+      for (const [role, key, why] of plan) {
+        const card = el(box, "div", null, "paper");
+        el(card, "div", "Suggested role", "eyebrow");
+        el(card, "h3", role);
+        el(card, "p", why);
+        const relevance = (r) => context.filter((term) => normalize(r.description).includes(term)).length;
+        const options = available
+          .filter((r) => r.name === key)
+          .sort(
+            (a, b) =>
+              relevance(b) - relevance(a) ||
+              Number(b.repo.toLowerCase() === "k-dense-ai/scientific-agent-skills") -
+                Number(a.repo.toLowerCase() === "k-dense-ai/scientific-agent-skills"),
+          );
+        const checked = kit.items[key];
+        if (!options.length && !checked) {
+          el(card, "p", "No ranked match for " + key + " in this snapshot.");
+          continue;
+        }
+        const label = el(card, "label", key),
+          choice = el(label, "select"),
+          whyThis = el(card, "div");
+        if (checked) choice.add(new Option("Include files · " + checked.repo, "checked"));
+        for (const [i, o] of options.entries())
+          choice.add(new Option("Link only · " + o.repo + " / " + o.path, String(i)));
+        const toggle = el(card, "label", "Include this role");
+        toggle.style.display = "flex";
+        const include = el(toggle, "input");
+        include.type = "checkbox";
+        include.checked = !!checked;
+        include.onchange = updateCount;
+        toggle.prepend(include);
+        picks.push({
+          include,
+          value: () =>
+            choice.value === "checked"
+              ? { skill: key, role, output: why }
+              : { reference: options[Number(choice.value)], role, output: why },
+        });
+        choice.onchange = () => {
+          const bundled = choice.value === "checked";
+          const skill = bundled ? checked : options[Number(choice.value)];
+          whyThis.replaceChildren();
+          el(whyThis, "p", skill.description.slice(0, 210) + (skill.description.length > 210 ? "…" : ""));
+          if (bundled) el(whyThis, "small", skill.license + " · Checked copy available");
+          else link(whyThis, "Inspect external source ↗", skill.source);
+          updateCount();
+        };
+        choice.onchange();
+      }
+      updateCount();
+    }
+    const bySource = new Map(records.map((r) => [r.source.toLowerCase(), r]));
+    const studio = createStudio({
+      kit,
+      records,
+      skills,
+      trends,
+      stats,
+      tab,
+      button,
+      link,
+      jump,
+      queryTerms,
+      matchesQuery,
+      ranked,
+      normalize,
+    });
+    $("buildBundle").onclick = () => tab("studio");
+    window.showProfileLink = (box, r) => {
+      button(box, "Save reference", () => studio.add(r));
+      const target = bySource.get(r.source.toLowerCase());
+      if (target) button(box, "Explore workflow", () => jump(target));
+    };
+    refresh();
+    if (location.hash === "#studio") tab("studio");
+    if (location.hash === "#papers") tab("papers");
+  }
+</script>
