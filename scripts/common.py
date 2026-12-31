@@ -9,6 +9,11 @@ from pathlib import Path
 
 import yaml
 
+API = "https://api.github.com"
+SLUG = re.compile(
+    r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}/[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}"
+)
+
 CODE_EXT = {".py", ".sh", ".bash", ".js", ".cjs", ".mjs", ".ts", ".rb", ".pl", ".ps1", ".r", ".R"}
 TEXT_EXT = CODE_EXT | {".md", ".txt", ".yaml", ".yml", ".json", ".html"}
 
@@ -267,6 +272,7 @@ def check_folder(folder):
 
 
 SKIP = {".git", "__pycache__", "node_modules", ".DS_Store"}
+FINDER_FILES = {"SKILL.md", "references/catalog.md", "scripts/find_skills.py", "scripts/install_skill.py"}
 
 
 def folder_hash(folder, extra=None):

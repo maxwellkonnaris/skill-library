@@ -10,13 +10,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from discover import score_skill
-from common import first_sentence
+from common import API, SLUG, first_sentence
 
-API = "https://api.github.com"
 PROJECT = "maxwellkonnaris/skill-library"
-SLUG = re.compile(
-    r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}/[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}"
-)
 
 
 def get(url, raw=False):

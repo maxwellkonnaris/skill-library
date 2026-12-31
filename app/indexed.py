@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 import re
+import sys
 import tempfile
 import unicodedata
 import urllib.request
@@ -12,8 +13,9 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
 from manager import NAME
-from online import API, SLUG
-from common import CODE_EXT, SKIP, THIRD_PARTY_NOTICE, _TERMS, check_folder, check_index_license, parent_terms
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+from common import API, SLUG, CODE_EXT, SKIP, THIRD_PARTY_NOTICE, _TERMS, check_folder, check_index_license, parent_terms
 
 MAX_FILES = 100
 MAX_FILE = 2_000_000

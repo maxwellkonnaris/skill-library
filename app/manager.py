@@ -20,7 +20,8 @@ NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 
 
 def regular(path):
-    return not path.is_symlink() and not path.is_junction()
+    junction = getattr(path, "is_junction", None)
+    return not path.is_symlink() and not (junction and junction())
 
 
 def digest(files):
