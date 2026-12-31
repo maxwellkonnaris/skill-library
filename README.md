@@ -20,7 +20,7 @@ Reading a paper? Open its PDF in [the app](https://github.com/maxwellkonnaris/sk
 | --- | --- |
 | Search every indexed skill | [The catalog](https://github.com/maxwellkonnaris/skill-library/releases/tag/catalog-20261231-52912732796-1) |
 | Get the 18 reviewed skills | [The latest skills release](https://github.com/maxwellkonnaris/skill-library/releases/latest), and [how to add them to your assistant](docs/reviewed-skills.md) |
-| Install and undo skills in an app | [Skill Finder 0.1.0](https://github.com/maxwellkonnaris/skill-library/releases/tag/finder-v0.1.0) |
+| Install and undo skills in an app | [Skill Finder 0.2.0](https://github.com/maxwellkonnaris/skill-library/releases/tag/finder-v0.2.0) |
 | Find skills for a paper you are reading | [Start from a paper](app/README.md#start-from-a-paper) |
 | Turn a set of skills on for one project | [Project bundles](docs/bundles.md) |
 | Search from a terminal or coding agent | [The command line](docs/catalog.md) |
