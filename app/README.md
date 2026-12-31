@@ -1,4 +1,4 @@
-# Skill Finder 0.1.0 RC 2 · Unsigned prerelease
+# Skill Finder 0.1.0 RC 3 · Unsigned prerelease
 
 Skill Finder opens in your browser and runs on your computer. Start with **Personalize**, choose your assistant and interests, and try “How many participants do I need?” Open **Estimate sample size** to see its prompt, Python requirements, files and source.
 
@@ -28,7 +28,9 @@ If you removed a managed folder by hand, scan again in **My library**. **Review 
 
 **All** searches reviewed packages, the shortlist and the embedded public index together. **Reviewed** identifies the packaged library. **From the index, not reviewed** marks third-party metadata. You can bookmark an indexed result or inspect its pinned GitHub source. Entries are identified by repository and file path. The snapshot date and count appear above the results.
 
-In the RC 2 desktop app, choose **Check files** on an index entry. The app requests the recorded commit and its tree from GitHub, then downloads only that skill folder and applicable parent licensing files. It verifies each Git blob, checks the complete license terms and scans the folder. The limits are 100 files, 2 MB per file and 8 MB total. Linked files, truncated trees, unsafe names and blocked patterns prevent installation. The offline HTML and unsupported names remain view-only.
+In the RC 3 desktop app, choose **Check files** on an index entry. The app requests the recorded commit and its tree from GitHub, then downloads only that skill folder and applicable parent licensing files. It verifies each Git blob, checks the complete license terms and scans the folder. The limits are 100 files, 2 MB per file and 8 MB total. Linked files, truncated trees, unsafe names and blocked patterns prevent installation. The offline HTML and unsupported names remain view-only.
+
+If the header names a different license, the app shows both. The header may describe the tool instead of the skill. Check the source before sharing or changing the files. You must confirm the difference separately. This is available only when the license file passes full verification and the header names MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause or ISC. Other header licenses require review outside the app. The original files are preserved.
 
 Inspect the source, commit, license, file list, scripts and warnings before choosing **Confirm install**. Passing the checks does not prove a skill is safe. Confirmation uses the verified bytes held in memory for up to five minutes. A new review replaces the previous one. Updates require the same repository and path and an unchanged installation. Use **My library** to undo or roll back.
 

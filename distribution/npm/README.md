@@ -1,6 +1,6 @@
-# Skill Finder 0.1.0 RC 2
+# Skill Finder 0.1.0 RC 3
 
-Search the full index and the 18 reviewed skills. In desktop mode, review and install eligible index skills and undo an installation. Index skills get automatic checks without manual review. Passing the checks does not prove a skill is safe. This unsigned prerelease runs locally and has no npm runtime dependencies or install scripts.
+Search the full index and the 18 reviewed skills. In desktop mode, review and install eligible index skills and undo an installation. Index skills get automatic checks without manual review. Passing the checks does not prove a skill is safe. If the repository and skill name different licenses, read the source and review both before confirming the difference. This unsigned prerelease runs locally and has no npm runtime dependencies or install scripts.
 
 ## Quick start
 
@@ -14,7 +14,7 @@ With Python 3.12 or newer, the launcher opens a private local desktop session in
 
 ## GitHub Packages
 
-The registry still has RC 1. Use the RC 2 release archive for full-index installs.
+The registry still has RC 1. Use the RC 3 release archive for full-index installs.
 
 After [authenticating npm to GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry#authenticating-to-github-packages) with package read access, run
 

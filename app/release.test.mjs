@@ -1,9 +1,10 @@
 // Run against a packaged launcher. No installed skill or command is executed.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const home = mkdtempSync(join(tmpdir(), "finder-release-"));
@@ -65,7 +66,41 @@ async function session(file, label, test) {
   }
 }
 
-if (previous) {
+if (previous === "--upgrades") {
+  const releases = {
+    "0.1.0-rc.1":
+      "1c8fcde03f5c8beeac6050cc9afaefd90cd6b65d440f41db05c2a9e64d3111e7",
+    "0.1.0-rc.2":
+      "8234103f554a7712a769cb1ed30feebf62ddb59cd9c4fb77d3b61cda7c8e4aff",
+  };
+  for (const [version, sha] of Object.entries(releases)) {
+    const cwd = mkdtempSync(join(tmpdir(), "finder-archive-"));
+    const url =
+      "https://github.com/maxwellkonnaris/skill-library/releases/download/finder-v" +
+      version +
+      "/maxwellkonnaris-skill-finder-" +
+      version +
+      ".tgz";
+    execFileSync("curl", ["-fsSL", "--retry", "3", url, "-o", "previous.tgz"], {
+      cwd,
+    });
+    assert.equal(
+      createHash("sha256")
+        .update(readFileSync(join(cwd, "previous.tgz")))
+        .digest("hex"),
+      sha,
+    );
+    execFileSync("tar", ["xzf", "previous.tgz"], { cwd });
+    execFileSync(
+      process.execPath,
+      [process.argv[1], current, join(cwd, "package", "launch.mjs")],
+      { stdio: "inherit" },
+    );
+  }
+} else if (previous) {
+  const version = JSON.parse(
+    readFileSync(join(dirname(previous), "package.json"), "utf8"),
+  ).version;
   const args = { agent: "Codex", names: ["skill-finder"] };
   const folder = join(home, ".agents", "skills", "skill-finder");
   await session(previous, "previous", async (api) => {
@@ -79,53 +114,87 @@ if (previous) {
     assert.equal(items[0].undo, true);
     assert.deepEqual((await api("undo", args)).items, []);
     assert(!existsSync(folder));
-    console.log("RC 1 installation listed in RC 2 and undone successfully");
+    console.log(version, "installation listed in RC 3 and undone successfully");
   });
 } else {
-  const name = "qiime2-amplicon";
   const repo = "K-Dense-AI/scientific-agent-skills";
-  const path = "skills/" + name + "/SKILL.md";
   await session(current, "live", async (api) => {
-    for (const [agent, root] of [
-      ["Claude Code", ".claude"],
-      ["Codex", ".agents"],
-      ["Cursor", ".cursor"],
-    ]) {
-      const folder = join(home, root, "skills", name);
-      const report = await api("review-index", {
-        agent,
-        id: repo + "/" + path,
-      });
-      assert.equal(report.name, name);
-      assert.equal(report.repo, repo);
-      assert.equal(report.path, path);
-      assert.match(report.revision, /^[a-f0-9]{40}$/);
-      assert(report.license && report.files.includes("SKILL.md"));
-      assert.deepEqual(report.commands, []);
-      assert(!existsSync(folder));
-      await api("install-index", {
-        agent,
-        token: report.token,
-        confirmed: true,
-      });
-      const { items } = await api("scan", { agent });
-      const source = { repo, path, revision: report.revision };
-      assert.equal(items.length, 1);
-      assert.deepEqual(items[0].source, source);
-      assert.equal(items[0].status, "Installed from index");
-      for (const file of report.files) assert(existsSync(join(folder, file)));
-      assert.deepEqual(
-        (await api("undo-index", { agent, name, source })).items,
-        [],
-      );
-      assert(!existsSync(folder));
-      console.log(
-        agent,
-        name,
-        report.revision,
-        report.files.length,
-        "files reviewed, installed and undone",
-      );
+    for (const name of ["qiime2-amplicon", "scanpy"]) {
+      const path = "skills/" + name + "/SKILL.md";
+      for (const [agent, root] of [
+        ["Claude Code", ".claude"],
+        ["Codex", ".agents"],
+        ["Cursor", ".cursor"],
+      ]) {
+        const folder = join(home, root, "skills", name);
+        const review = () =>
+          api("review-index", {
+            agent,
+            id: repo + "/" + path,
+          });
+        if (name === "scanpy") {
+          const first = await review();
+          assert.equal(first.license, "MIT");
+          assert.equal(first.header_license, "BSD-3-Clause");
+          await assert.rejects(
+            api("install-index", {
+              agent,
+              token: first.token,
+              confirmed: true,
+            }),
+            /Confirm the license difference separately/,
+          );
+          assert(!existsSync(folder));
+          assert.deepEqual((await api("scan", { agent })).items, []);
+          console.log(agent, name, "refused without license confirmation");
+        }
+        const report = await review();
+        assert.equal(
+          report.header_license,
+          name === "scanpy" ? "BSD-3-Clause" : "",
+        );
+        assert.equal(report.name, name);
+        assert.equal(report.repo, repo);
+        assert.equal(report.path, path);
+        assert.match(report.revision, /^[a-f0-9]{40}$/);
+        assert(report.license && report.files.includes("SKILL.md"));
+        assert.deepEqual(report.commands, []);
+        assert(!existsSync(folder));
+        await api("install-index", {
+          agent,
+          token: report.token,
+          confirmed: true,
+          licenseConfirmed: name === "scanpy",
+        });
+        const { items } = await api("scan", { agent });
+        const source = { repo, path, revision: report.revision };
+        assert.equal(items.length, 1);
+        assert.deepEqual(items[0].source, source);
+        assert.equal(items[0].status, "Installed from index");
+        for (const file of report.files) assert(existsSync(join(folder, file)));
+        if (name === "scanpy") {
+          assert.match(
+            readFileSync(join(folder, "SKILL.md"), "utf8"),
+            /license:.*BSD-3-Clause/i,
+          );
+          assert.match(
+            readFileSync(join(folder, "LICENSE"), "utf8"),
+            /MIT License/i,
+          );
+        }
+        assert.deepEqual(
+          (await api("undo-index", { agent, name, source })).items,
+          [],
+        );
+        assert(!existsSync(folder));
+        console.log(
+          agent,
+          name,
+          report.revision,
+          report.files.length,
+          "files reviewed, installed and undone",
+        );
+      }
     }
   });
 }
