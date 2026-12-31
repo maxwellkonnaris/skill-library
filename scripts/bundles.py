@@ -67,7 +67,7 @@ def digest(files):
 def library():
     if getattr(sys, "frozen_kit", None):
         return sys.frozen_kit["items"]
-    from common import check_library, check_folder, SKIP
+    from common import check_library, check_folder, FINDER_FILES, SKIP
 
     lock = check_library(ROOT)
     descriptions = json.loads((ROOT / "app/descriptions.json").read_text(encoding="utf8"))
@@ -79,7 +79,7 @@ def library():
             raise ValueError(f"Invalid packaged skill: {key}")
         files = {k: v for k, v in read_tree(folder).items() if not SKIP.intersection(k.split("/"))}
         if item.get("source") == "local":
-            if set(files) != {"SKILL.md", "references/catalog.md"}:
+            if set(files) != FINDER_FILES:
                 raise ValueError("Review additional files in the local skill before bundling")
             files["LICENSE"] = (ROOT / "LICENSE").read_bytes()
         result[key] = dict(

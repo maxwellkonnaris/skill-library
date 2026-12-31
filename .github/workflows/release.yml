@@ -4,7 +4,14 @@ name: Release skills
 on:
   push:
     branches: [main]
-    paths: ["skills/**"]
+    paths:
+      - "skills/**"
+      - app/index-source.json
+      - app/indexed.py
+      - app/manager.py
+      - scripts/common.py
+      - scripts/ranking.py
+      - scripts/search_terms.json
   workflow_dispatch:
 
 permissions:
@@ -18,8 +25,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install pyyaml
-      - run: python scripts/build_release.py
+      - run: python -m pip install PyYAML==6.0.5
+      - name: Bundle the pinned index after verifying its checksum
+        run: |
+          tag=$(python -c 'import json; print(json.load(open("app/index-source.json"))["tag"])')
+          curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/app-index.json.gz" -o "$RUNNER_TEMP/app-index.json.gz"
+          python scripts/build_release.py --index "$RUNNER_TEMP/app-index.json.gz"
       - name: Publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

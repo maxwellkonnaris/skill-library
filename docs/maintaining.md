@@ -5,6 +5,7 @@
 1. In GitHub, open **Actions → Update public skill catalog → Run workflow**. Choose `main`, enable **Publish** and keep **Resume** on to continue the queue. Turn Resume off for a fresh search.
 2. Download the new catalog prerelease files into a new folder. Run `sha256sum -c SHA256SUMS` there. Check `summary.json` for pending files, a stop reason and any optional errors. If the crawl stopped early, review the cause before updating the app.
 3. In a pull request, update the catalog links in `README.md` and `docs/catalog.md`. Set `app/index-source.json` to the new tag and the SHA-256 of `app-index.json.gz` from the manifest. Check the app build and tests before merging.
+4. Merging a new pin into `main` also publishes a skills release. The build verifies the index checksum and bundles the index in `skill-finder.zip` and `skill-finder.skill`. Both those downloads and `all-skills.zip` include the current ranking and installer code and PyYAML 6.0.5. The combined archive downloads the pinned index on first search. Keep generated copies out of the source folder.
 
 ## Sync the reviewed skills
 
@@ -86,7 +87,7 @@ These scores estimate popularity and fit. Try a skill on a familiar task before 
 ## Run it locally
 
 ```bash
-pip install pyyaml
+python -m pip install PyYAML==6.0.5
 python scripts/build_release.py --check  # verify licenses and locked contents
 python -m unittest discover -s tests     # run offline checks
 python scripts/sync.py            # update skills/, CATALOG.md, skills.lock.json
