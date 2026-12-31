@@ -1,5 +1,17 @@
 # Maintaining Skill Finder
 
+## Refresh the public catalog
+
+1. In GitHub, open **Actions → Update public skill catalog → Run workflow**. Choose `main`, enable **Publish** and keep **Resume** on to continue the queue. Turn Resume off for a fresh search.
+2. Download the new catalog prerelease files into a new folder. Run `sha256sum -c SHA256SUMS` there. Check `summary.json` for pending files, a stop reason and any optional errors. If the crawl stopped early, review the cause before updating the app.
+3. In a pull request, update the catalog links in `README.md` and `docs/catalog.md`. Set `app/index-source.json` to the new tag and the SHA-256 of `app-index.json.gz` from the manifest. Check the app build and tests before merging.
+
+## Sync the reviewed skills
+
+1. In **Actions → Sync skills → Run workflow**, choose `main` and start the run.
+2. Read the job summary even if no pull request opens. Check for blocked skills, failed downloads and missing upstream folders.
+3. If a pull request opens, review the changed files, scripts, licenses and source pins. Merge only after the checks pass and you trust the changes. Changes under `skills/` trigger the skills release workflow.
+
 ## Add or remove a skill
 
 Edit `sources.yaml`:
