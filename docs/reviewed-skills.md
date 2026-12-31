@@ -8,7 +8,7 @@ Open the [latest skills release](https://github.com/maxwellkonnaris/skill-librar
 - **Claude Code:** extract the archive separately, inspect it and copy only the folders you want into `~/.claude/skills/`. Preserve existing copies.
 - **Codex:** extract the archive into a temporary folder. Review the scripts and copy the skill folders you want into `~/.agents/skills/` for personal use or `.agents/skills/` for a project. Check for existing folders with the same names first.
 
-The `skill-finder` skill carries the catalog inside it. Once it's added, ask Claude "which skill should I use for …?"
+The skill-finder skill searches the full index for a task or a paper. It can also check, install and undo a skill, after you say yes.
 
 ## Desktop app and offline edition
 
