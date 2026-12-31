@@ -62,17 +62,17 @@ jobs:
         run: |
           node app/release.test.mjs artifacts/Skill-Finder-Linux-x86_64 --upgrades
           node app/release.test.mjs artifacts/Skill-Finder-Linux-x86_64
-      - name: Package npm archive and verify upgrades from published RC 1 and RC 2
+      - name: Package npm archive and verify upgrades from published RC 1, RC 2 and RC 3
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
           python distribution/npm/assemble.py artifacts/Skill-Finder-Offline.html npm-out \
             --sha256 "$(cut -d' ' -f1 "$RUNNER_TEMP/html.sha256")" --commit "$GITHUB_SHA"
           cp npm-out/*.tgz artifacts/
-          mkdir rc3
-          tar xzf npm-out/*.tgz -C rc3
-          node rc3/package/launch.mjs --smoke-test
-          node app/release.test.mjs rc3/package/launch.mjs --upgrades
+          mkdir release-test
+          tar xzf npm-out/*.tgz -C release-test
+          node release-test/package/launch.mjs --smoke-test
+          node app/release.test.mjs release-test/package/launch.mjs --upgrades
       - name: Package Windows executable and run smoke and browser tests
         if: runner.os == 'Windows'
         run: python app/package_desktop.py artifacts --browser-test

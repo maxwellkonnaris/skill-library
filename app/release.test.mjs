@@ -72,6 +72,8 @@ if (previous === "--upgrades") {
       "1c8fcde03f5c8beeac6050cc9afaefd90cd6b65d440f41db05c2a9e64d3111e7",
     "0.1.0-rc.2":
       "8234103f554a7712a769cb1ed30feebf62ddb59cd9c4fb77d3b61cda7c8e4aff",
+    "0.1.0-rc.3":
+      "a35327363ea01d90a806054d4833afa2e137f3f182a7dac6205e083fd834123b",
   };
   for (const [version, sha] of Object.entries(releases)) {
     const cwd = mkdtempSync(join(tmpdir(), "finder-archive-"));
@@ -114,12 +116,16 @@ if (previous === "--upgrades") {
     assert.equal(items[0].undo, true);
     assert.deepEqual((await api("undo", args)).items, []);
     assert(!existsSync(folder));
-    console.log(version, "installation listed in RC 3 and undone successfully");
+    console.log(version, "installation listed in 0.1.0 and undone successfully");
   });
 } else {
-  const repo = "K-Dense-AI/scientific-agent-skills";
   await session(current, "live", async (api) => {
-    for (const name of ["qiime2-amplicon", "scanpy"]) {
+    for (const [repo, name] of [
+      ["K-Dense-AI/scientific-agent-skills", "qiime2-amplicon"],
+      ["K-Dense-AI/scientific-agent-skills", "scanpy"],
+      ["KalarisLabs/research-agent-skills", "apa7"],
+      ["awslabs/hcls-agent-skills", "claims-analytics"],
+    ]) {
       const path = "skills/" + name + "/SKILL.md";
       for (const [agent, root] of [
         ["Claude Code", ".claude"],
@@ -158,6 +164,11 @@ if (previous === "--upgrades") {
         assert.equal(report.path, path);
         assert.match(report.revision, /^[a-f0-9]{40}$/);
         assert(report.license && report.files.includes("SKILL.md"));
+        if (name === "apa7") {
+          assert(report.files.includes("LICENSES/MIT-upstream-a.txt"));
+          assert(report.files.includes("LICENSES/MIT-upstream-b.txt"));
+        }
+        if (name === "claims-analytics") assert.equal(report.license, "MIT-0");
         assert.deepEqual(report.commands, []);
         assert(!existsSync(folder));
         await api("install-index", {
