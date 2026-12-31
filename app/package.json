@@ -1,6 +1,6 @@
 {
   "name": "skill-finder-local",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,11 +8,12 @@
     "check": "tsc --noEmit",
     "build": "npm run check && node build.mjs",
     "build:release": "npm run check && node build.mjs --release",
-    "test": "node --experimental-strip-types --test search.test.mjs"
+    "test": "node --experimental-strip-types --test search.test.mjs paper.test.mjs"
   },
   "dependencies": {
     "fflate": "0.8.4",
     "lucide-react": "1.95.0",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -10,7 +10,8 @@ const out = fileURLToPath(new URL("../docs/how-it-works.gif", import.meta.url));
 function scene() {
   const C = { bg: "#102e42", mint: "#73ebd2", gold: "#fcce7a", soft: "#d3e6ef", dim: "#8fb0c0", line: "#4a6b7d", coral: "#f28b4b", card: "#17405a" };
   // Every number and result comes from the December 30, 2026 catalog.
-  const TASKS = [["Plan", "Design the experiment", "experimental-design"], ["", "Choose the sample size", "statistical-power"], ["Analyze", "Process the 16S reads", "qiime2-amplicon"], ["", "Estimate the diet effect", "statistical-analysis"], ["Write", "Make the figures", "scientific-visualization"], ["", "Write the methods", "methods-section-writer"], ["", "Check the citations", "citation-management"]];
+  const TOPICS = [["Identification theory", 74], ["Microbiome", 44], ["Compositional data", 27], ["Bayesian modeling", 64], ["Rigor and reproducibility", 46]];
+  const GOALS = [["Understand", "paper-card", "identification-theory"], ["Evaluate", "scientific-critical-thinking", "peer-review"], ["Reproduce", "review-paper-code", "reproducibility-check"], ["Analyze", "bayesian-workflow-stan", "microbiome-analysis"]];
   const GROUPS = [["23,037", "Pass the checks", "ranked and searchable", 230], ["11,127", "Need review", "unclear license or missing files", 111], ["2,179", "Set aside", "suspicious, broken or archived", 22]];
   const SEARCHES = [
     ["16S amplicon analysis", 206, 0.2, [["qiime2-amplicon", "K-Dense-AI", 0], ["alterlab-qiime2-amplicon", "AlterLab-IEU", 0], ["microbiome-analysis", "aicodedecode", 0]]],
@@ -23,7 +24,7 @@ function scene() {
   const MORE = [["Updates", "A new version waits", "until you confirm it."], ["Undo", "Take out a skill or bundle.", "Your other files stay."], ["Topics", "Save your research topics", "and see what is new."], ["Trending", "See which repositories", "are rising on GitHub."], ["Compare", "Put up to three research", "workflows side by side."], ["Your folder", "Check the skills you", "already have installed."]];
   const LIVE = "Real data, Dec 30, 2026";
   const HEAD = [
-    ["Start with your research", "Example: does diet change the gut microbiome? Each task can use a skill,", "a folder of instructions that Claude, Codex or Cursor can follow.", "Example study, real skills", 5.2],
+    ["Start from a paper", "Open a PDF. Skill Finder finds its topics and suggests skills for each goal.", "A skill is a folder of instructions that Claude, Codex or Cursor can follow.", "Real paper, real skills", 6.6],
     ["Collect and check public skills", "Skill Finder went through 723 public GitHub repositories and 36,344 skill files.", "It checks each license, looks for missing files and flags suspicious text.", LIVE, 5.4],
     ["Search by task", "Describe what you need in your own words.", "Results say whether a skill was reviewed for this library.", LIVE, 6.4],
     ["Look before you install", "The app downloads one skill, checks it again and shows what is inside.", "Passing does not prove a skill is safe, so read it first.", LIVE, 6],
@@ -38,13 +39,22 @@ function scene() {
   const T = (x, y, s, fill = C.soft, size = 24, o = 1, bold = 0, end = 0) => `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" opacity="${o}" font-weight="${bold ? 700 : 400}" text-anchor="${end === 2 ? "middle" : end ? "end" : "start"}">${esc(s)}</text>`;
   const box = (x, y, w, h, stroke, o = 1, fill = "none") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${fill}" stroke="${stroke}" stroke-width="2" opacity="${o}"/>`;
   const rule = (y, o = 1) => `<path d="M48 ${y}H1152" stroke="${C.line}" opacity="${o}"/>`;
+  const rule2 = (y, o) => `<path d="M780 ${y}H1152" stroke="${C.line}" opacity="${o}"/>`;
   const arrow = (x, y, w, o) => `<path d="M${x} ${y}h${w}m-9 -8l9 8l-9 8" fill="none" stroke="${C.gold}" stroke-width="3" opacity="${o}"/>`;
   const kinds = [C.mint, C.gold, C.coral];
   const draw = [
-    (t) => TASKS.map(([phase, task, skill], i) => {
-      const o = ease(t, 0.3 + i * 0.32, 0.7 + i * 0.32), y = 244 + i * 68;
-      return (phase && i ? rule(y - 44, o) : "") + T(48, y, phase, C.gold, 26, o, 1) + T(230, y, task, "white", 26, o) + arrow(640, y - 9, 60, o) + T(740, y, skill, C.mint, 26, o, 1);
-    }).join(""),
+    (t) => {
+      const lines = Array.from({ length: 14 }, (_, i) => {
+        const y = 338 + i * 21, k = [1, 4, 7, 10, 13].indexOf(i), g = k < 0 ? 0 : ease(t, 0.9 + k * 0.3, 1.2 + k * 0.3);
+        return `<rect x="76" y="${y}" width="${[244, 228, 250, 206, 240][i % 5]}" height="9" rx="4" fill="#c3d2da"/>` + (g ? `<rect x="${[96, 150, 84, 170, 120][k]}" y="${y - 4}" width="${110 * g}" height="17" rx="4" fill="${C.gold}"/>` : "");
+      }).join("");
+      return `<rect x="48" y="200" width="306" height="480" rx="10" fill="#f6fafb"/>` + T(76, 250, "Scale Reliant", C.bg, 27, 1, 1) + T(76, 284, "Inference", C.bg, 27, 1, 1) + lines +
+        T(76, 664, "Stays on your computer", "#4a6b7d", 19) + arrow(370, 440, 40, ease(t, 1, 1.4)) +
+        T(428, 222, "Topics found", C.gold, 23, ease(t, 0.9, 1.3), 1) +
+        TOPICS.map(([a, n], i) => { const o = ease(t, 1.1 + i * 0.3, 1.4 + i * 0.3), y = 246 + i * 88; return box(428, y, 290, 72, C.mint, o, C.card) + T(446, y + 31, a, "white", 21, o, 1) + T(446, y + 58, n + " matches", C.soft, 19, o); }).join("") +
+        arrow(730, 440, 36, ease(t, 2.7, 3.1)) +
+        GOALS.map(([goal, ...skills], i) => { const o = ease(t, 2.9 + i * 0.4, 3.3 + i * 0.4), y = 222 + i * 118; return (i ? rule2(y - 32, o) : "") + T(780, y, goal, C.gold, 24, o, 1) + skills.map((k, j) => T(780, y + 34 + j * 32, k, C.mint, 23, o, 1)).join(""); }).join("");
+    },
     (t) => DOTS.map(([s, X, Y, x, y], i) => { const k = ease(t, 1.4 + (i % 40) / 60, 2.4 + (i % 40) / 60); return `<circle cx="${x + (X - x) * k}" cy="${y + (Y - y) * k}" r="7" fill="${k > 0.5 ? kinds[s] : C.soft}" opacity="${ease(t, (x - 62) / 1400, 0.2 + (x - 62) / 1400)}"/>`; }).join("") +
       GROUPS.map(([n, a, b], s) => { const o = ease(t, 2.3 + s * 0.3, 2.8 + s * 0.3), x = 52 + s * 392; return T(x, 240, n, kinds[s], 42, o, 1) + T(x, 278, a, kinds[s], 25, o, 1) + T(x, 312, b, C.soft, 21, o); }).join("") +
       T(48, 706, "Each dot is about 100 files. Without copies, 21,409 different skills are ranked.", C.dim, 22, ease(t, 3.2, 3.7)),

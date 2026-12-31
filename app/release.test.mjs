@@ -74,6 +74,8 @@ if (previous === "--upgrades") {
       "8234103f554a7712a769cb1ed30feebf62ddb59cd9c4fb77d3b61cda7c8e4aff",
     "0.1.0-rc.3":
       "a35327363ea01d90a806054d4833afa2e137f3f182a7dac6205e083fd834123b",
+    "0.1.0":
+      "481512c103652fb208b45eeec83be1903053071c0cade14d112b6bc3bc6c29ed",
   };
   for (const [version, sha] of Object.entries(releases)) {
     const cwd = mkdtempSync(join(tmpdir(), "finder-archive-"));
@@ -116,7 +118,7 @@ if (previous === "--upgrades") {
     assert.equal(items[0].undo, true);
     assert.deepEqual((await api("undo", args)).items, []);
     assert(!existsSync(folder));
-    console.log(version, "installation listed in 0.1.0 and undone successfully");
+    console.log(version, "installation listed in 0.2.0 and undone successfully");
   });
 } else {
   await session(current, "live", async (api) => {

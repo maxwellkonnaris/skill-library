@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useState, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
+import PaperPane from "./PaperPane.tsx";
 import {
   Compass,
   Library,
@@ -451,6 +452,8 @@ function IndexInstall({
 }
 
 function App({ initial }: { initial: Profile }) {
+  const [paper, setPaper] = useState(false);
+  const paperButton = useRef<HTMLButtonElement>(null);
   const [p, setP] = useState(initial),
     [page, setPage] = useState(0),
     [q, setQ] = useState(""),
@@ -508,6 +511,7 @@ function App({ initial }: { initial: Profile }) {
   }
   function go(i: number) {
     close();
+    setPaper(false);
     setPage(i);
     setQ("");
     setCat("");
@@ -551,6 +555,8 @@ function App({ initial }: { initial: Profile }) {
     [rows],
   );
   const released = useMemo(() => rows.filter((s) => !s.candidate), [rows]);
+  const paperRows = useMemo(() => [...released, ...indexed], [released]);
+  const byId = useMemo(() => new Map(paperRows.map(s=>[s.id,s])), [paperRows]);
   const get = (key: string) => released.find((s) => s.name === key)!;
   const automatic =
     job === "install"
@@ -829,22 +835,24 @@ function App({ initial }: { initial: Profile }) {
     );
   }
   function collection(name: string, names: string[]) {
-    const found = names.filter((n) => get(n)),
+    const members = names.flatMap(id=>byId.get(id)??[]),
+      found = names.filter((n) => get(n)),
       pending = found.filter((n) => !installed.includes(n));
     return (
       <section className="box" key={name}>
         <div className="line">
           <Layers3 />
           <h3>{name}</h3>
-          <small className="end">{found.length} skills</small>
+          <small className="end">{members.length} skills</small>
         </div>
         <div className="pills">
-          {found.map((n) => (
-            <button key={n} onClick={() => open(get(n))}>
-              {n}
+          {members.map((s) => (
+            <button key={s.id} onClick={() => open(s)}>
+              {s.name}{s.indexed ? " · Index" : ""}
             </button>
           ))}
         </div>
+        {members.some(s=>s.indexed) && <small>Open each index skill to review it separately. Batch actions cover reviewed skills only.</small>}
         <div className="wrap">
           {canInstall && !!pending.length && (
             <button className="primary" onClick={() => review(pending)}>
@@ -954,7 +962,12 @@ function App({ initial }: { initial: Profile }) {
         </div>
         <div className="body">
           {!panel && fail}
-          {hero ? (
+          {hero && paper ? (
+            <PaperPane rows={paperRows} profile={p} existing={Object.keys(groups)}
+              open={open} label={label} license={licenseLabel}
+              save={(name, ids)=>save({groups:{...p.groups,[name]:ids}})}
+              close={()=>{setPaper(false);requestAnimationFrame(()=>paperButton.current?.focus())}}/>
+          ) : hero ? (
             <section className="hero">
               <Landscape />
               <div>
@@ -988,6 +1001,10 @@ function App({ initial }: { initial: Profile }) {
                   ),
                 )}
               </div>
+              <div className="paperStart wrap">
+                <button ref={paperButton} onClick={()=>setPaper(true)}><BookOpen/>Start from a paper</button>
+                <small>PDF or pasted text stays in your browser. Never uploaded or saved.</small>
+              </div>
             </section>
           ) : (
             <div className="heading">
@@ -1015,7 +1032,7 @@ function App({ initial }: { initial: Profile }) {
               </p>
             </div>
           )}
-          {page < 2 && (
+          {page < 2 && !paper && (
             <>
               {page === 1 && !p.ready && (
                 <div className="notice">
@@ -1439,6 +1456,13 @@ function App({ initial }: { initial: Profile }) {
                 />
               </label>
               <div className="checks">
+                {p.groups[group]?.map(id=>byId.get(id)?.indexed && (
+                  <label key={id}>
+                    <input type="checkbox" checked={chosen.includes(id)}
+                      onChange={e=>setChosen(e.target.checked?[...chosen,id]:chosen.filter(n=>n!==id))}/>
+                    {byId.get(id)?.name} · Index
+                  </label>
+                ))}
                 {released.map((s) => (
                   <label key={s.name}>
                     <input

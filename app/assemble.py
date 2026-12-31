@@ -194,12 +194,18 @@ def generate(*, release=False):
     )
     js = read(OUT / "app.js").replace("</script", r"<\/script")
     digest = base64.b64encode(hashlib.sha256(js.encode()).digest()).decode()
+    reader = read(OUT / "reader.js").encode()
+    reader_digest = base64.b64encode(hashlib.sha256(reader).digest()).decode()
+    def packed(content):
+        return base64.b64encode(gzip.compress(content, mtime=0)).decode()
     page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{digest}'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{digest}' 'sha256-{reader_digest}'; worker-src blob:; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Skill Finder</title><style>{read(APP / "src/style.css")}</style></head>
 <body><div id="root"></div><noscript>Skill Finder needs JavaScript enabled.</noscript>
+<script type="application/octet-stream" id="reader">{packed(reader)}</script>
+<script type="application/octet-stream" id="worker">{packed((OUT / "worker.js").read_bytes())}</script>
 <script type="application/json" id="catalog">{data}</script><script>{js}</script></body></html>"""
     (OUT / "Skill-Finder.html").write_bytes(page.encode())
     (OUT / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")

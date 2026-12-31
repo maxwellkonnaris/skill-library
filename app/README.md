@@ -1,4 +1,4 @@
-# Skill Finder 0.1.0 · Unsigned release
+# Skill Finder 0.2.0 · Unsigned release
 
 Skill Finder opens in your browser and runs on your computer. Start with **Personalize**, choose your assistant and interests, and try “How many participants do I need?” Open **Estimate sample size** to see its prompt, Python requirements, files and source.
 
@@ -12,6 +12,12 @@ Skill Finder opens in your browser and runs on your computer. Start with **Perso
 - **Windows x64** uses the EXE. The universal Mac disk image works on both Apple silicon and Intel. The Windows EXE has no publisher signature and the Mac app lacks Developer ID signing and Apple notarization. If your OS blocks launch, keep its protections on and use the offline HTML download.
 
 The HTML edition and the desktop app store their settings separately. Use the desktop app for personal-folder scans, installs, rollback and on-demand GitHub requests.
+
+## Start from a paper
+
+On the search page, choose **Start from a paper** and drop a PDF (up to 50 MB and 300 pages) or paste an abstract. For scanned, protected or damaged files, paste text instead. Both editions read the paper locally without an AI service. The app never uploads or saves the paper or its text.
+
+Open a topic to see the matched words. Author keywords rank first, followed by the title, abstract and body. The counts show actual matches. Check the excerpts and add or remove topics to refine the suggestions. Choose skills to save as a collection or copy a prompt with the four goals and skill names. The prompt leaves out the paper. Open each index skill separately to review it before installing.
 
 ## Add a skill
 

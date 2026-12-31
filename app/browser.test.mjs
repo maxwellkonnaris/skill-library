@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { checkPaper } from "./paper-browser.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { readFileSync, mkdtempSync, existsSync } from "node:fs";
@@ -148,7 +149,9 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   await query("clinical trial");
   assert(!(await headings.allTextContents()).includes("mention"));
   console.log("Offline index search cases and expandable versions OK");
-  await page.goto(pathToFileURL(resolve("build/Skill-Finder.html")).href);
+  const offlineURL = pathToFileURL(resolve("build/Skill-Finder.html")).href;
+  await checkPaper(browser, offlineURL, false);
+  await page.goto(offlineURL);
   await page.waitForSelector("article");
   assert.equal(await page.locator("article").count(), 30);
   await click("Next");
@@ -323,6 +326,7 @@ Path(sys.argv[1]).write_text(catalog_page(base64.b64encode(bundle).decode()),enc
   );
   const res = await fetch(url + "api", { method: "POST", body: "{}" });
   assert.equal(res.status, 403);
+  await checkPaper(browser, url, true);
   await page.goto(url);
   await click("Index");
   await query("brainstorming");
