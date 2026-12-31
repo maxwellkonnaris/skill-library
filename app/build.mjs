@@ -15,12 +15,34 @@ const result = await build({
   define: { "process.env.NODE_ENV": '"production"' },
 });
 writeFileSync("build/app.js", result.outputFiles[0].text);
+const reader = await build({
+  stdin: {
+    contents: 'export { getDocument, PDFWorker } from "pdfjs-dist";',
+    resolveDir: process.cwd(),
+  },
+  bundle: true,
+  format: "iife",
+  globalName: "paperReader",
+  write: false,
+  minify: true,
+  target: "es2022",
+  define: { "import.meta.url": "undefined" },
+});
+writeFileSync("build/reader.js", reader.outputFiles[0].text);
+await build({
+  entryPoints: ["node_modules/pdfjs-dist/build/pdf.worker.mjs"],
+  format: "iife",
+  target: "es2022",
+  minify: true,
+  outfile: "build/worker.js",
+});
 const licenses = [
   "react",
   "react-dom",
   "scheduler",
   "fflate",
   "lucide-react",
+  "pdfjs-dist",
 ].map(
   (name) =>
     name + "\n" + readFileSync("node_modules/" + name + "/LICENSE", "utf8"),

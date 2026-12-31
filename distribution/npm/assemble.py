@@ -79,7 +79,7 @@ def main():
         # Published docs switch after release. The archive must link to its own tag.
         readme = root / "README.md"
         version = meta["version"]
-        readme.write_text(re.sub(r"(?<=finder-v)\d+\.\d+\.\d+-rc\.\d+|(?<=skill-finder-)\d+\.\d+\.\d+-rc\.\d+(?=\.tgz)",
+        readme.write_text(re.sub(r"(?<=finder-v)\d+\.\d+\.\d+(?:-rc\.\d+)?|(?<=skill-finder-)\d+\.\d+\.\d+(?:-rc\.\d+)?(?=\.tgz)",
                                  version, readme.read_text(encoding="utf-8")), encoding="utf-8")
         meta["skillFinder"] = {"htmlSha256": args.sha256, "source": args.commit}
         (root / "package.json").write_text(json.dumps(meta, indent=2) + "\n")
