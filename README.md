@@ -18,11 +18,11 @@ Skill Finder collects them, checks each one and lets you search them all in one 
 | --- | --- |
 | Search every indexed skill | [The catalog](https://github.com/maxwellkonnaris/skill-library/releases/tag/catalog-20261231-52912732796-1) |
 | Get the 18 reviewed skills | [The latest skills release](https://github.com/maxwellkonnaris/skill-library/releases/latest), and [how to add them to your assistant](docs/reviewed-skills.md) |
-| Install and undo skills in an app | [Skill Finder 0.1.0 RC 3](https://github.com/maxwellkonnaris/skill-library/releases/tag/finder-v0.1.0-rc.3) |
+| Install and undo skills in an app | [Skill Finder 0.1.0](https://github.com/maxwellkonnaris/skill-library/releases/tag/finder-v0.1.0) |
 | Turn a set of skills on for one project | [Project bundles](docs/bundles.md) |
 | Search from a terminal or coding agent | [The command line](docs/catalog.md) |
 
-The app can install any skill that passes its checks. It is an unsigned prerelease, so Windows and macOS may warn you.
+The app can install any skill that passes its checks. It is unsigned, so Windows and macOS may warn you.
 
 ## What the labels mean
 

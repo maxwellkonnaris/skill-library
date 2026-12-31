@@ -2,7 +2,7 @@
 
 ## Download the latest skills
 
-Open the repo's **Releases** page and take the latest release:
+Open the [latest skills release](https://github.com/maxwellkonnaris/skill-library/releases/latest) and download `all-skills.zip` or an individual `.skill` file.
 
 - **Claude (web or desktop):** use an individual package where your client supports skill uploads. Check the accepted archive format first.
 - **Claude Code:** extract the archive separately, inspect it and copy only the folders you want into `~/.claude/skills/`. Preserve existing copies.
@@ -12,7 +12,7 @@ The `skill-finder` skill carries the catalog inside it. Once it's added, ask Cla
 
 ## Desktop app and offline edition
 
-[Download Skill Finder 0.1.0 RC 3](https://github.com/maxwellkonnaris/skill-library/releases/tag/finder-v0.1.0-rc.3) · Unsigned release. Windows and macOS may block the native builds. The HTML edition works without installation.
+[Download Skill Finder 0.1.0](https://github.com/maxwellkonnaris/skill-library/releases/tag/finder-v0.1.0) · Unsigned release. Windows and macOS may block the native builds. The HTML edition works without installation.
 
 Find a skill for a task, check what it needs and save it for your assistant. The offline edition opens as a single HTML file. The desktop edition adds personal-folder management, installation, rollback and optional GitHub discovery.
 
@@ -22,10 +22,10 @@ The library’s maintainer workflows use manual discovery and manual or source-t
 
 ### Run with npm
 
-With Node.js 20 or newer, run the [npm archive](https://github.com/maxwellkonnaris/skill-library/releases/download/finder-v0.1.0-rc.3/maxwellkonnaris-skill-finder-0.1.0-rc.3.tgz) without a GitHub login.
+With Node.js 20 or newer, run the [npm archive](https://github.com/maxwellkonnaris/skill-library/releases/download/finder-v0.1.0/maxwellkonnaris-skill-finder-0.1.0.tgz) without a GitHub login.
 
 ```sh
-npx --yes https://github.com/maxwellkonnaris/skill-library/releases/download/finder-v0.1.0-rc.3/maxwellkonnaris-skill-finder-0.1.0-rc.3.tgz
+npx --yes https://github.com/maxwellkonnaris/skill-library/releases/download/finder-v0.1.0/maxwellkonnaris-skill-finder-0.1.0.tgz
 ```
 
 The launcher uses Python 3.12+ for desktop features when available. Otherwise it opens the offline edition. Add `--smoke-test` for a self-check or `--offline` to use the browser-only edition. The package has no npm runtime dependencies or install scripts. Its checksum is in the accompanying `.tgz.sha256` file.
