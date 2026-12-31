@@ -52,9 +52,9 @@ The desktop app binds to 127.0.0.1 on a random port and uses a random session ad
 
 ## Build and verify
 
-The build verifies the release tag and SHA-256 in `app/index-source.json` against the downloaded or cached `catalog.json`. It keeps only ranked representatives and embeds their compressed metadata in the HTML. The same projection is available as `app-index.json.gz` in new catalog exports. The browser does not fetch an index.
+The build verifies the release tag and SHA-256 in `app/index-source.json` against the downloaded or cached `app-index.json.gz`. It limits the download to 64 MiB and the unpacked index to 256 MiB, then embeds the verified compressed bytes in the HTML. The browser does not fetch an index.
 
-With no cached copy and no network, the default build uses the labelled development sample in `app/index-sample.json`. Set `SKILL_FINDER_INDEX=sample` to force that build or `SKILL_FINDER_INDEX=full` to require the verified release. A checksum mismatch stops the build. To update the pin, verify the new release's `catalog.json` against its `SHA256SUMS` and update both fields together.
+With no cached copy and no network, the default build uses the labelled development sample in `app/index-sample.json`. Set `SKILL_FINDER_INDEX=sample` to force that build or `SKILL_FINDER_INDEX=full` to require the verified release. A checksum mismatch stops the build. To update the pin, verify the new release's `app-index.json.gz` against its `SHA256SUMS` and update both fields together.
 
 From the repository root use Python 3.13 and Node.js 24. Activate an isolated Python environment first. On Windows set the PYTHON environment variable to python if needed.
 

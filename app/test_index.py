@@ -35,7 +35,7 @@ class IndexTests(unittest.TestCase):
             assemble.build_index()
 
     def test_verify_before_caching_and_on_reuse(self):
-        raw = json.dumps({"summary": {"generated": "2026-12-22"}, "skills": []}).encode()
+        raw = gzip.compress(json.dumps({"date": "2026-12-22", "rows": [{"name": "demo"}]}).encode())
         pin = {"tag": "catalog-20261222-1", "sha256": hashlib.sha256(raw).hexdigest()}
         self.fetch.return_value = io.BytesIO(raw)
         with patch.object(assemble, "read", return_value=json.dumps(pin)):
@@ -43,7 +43,9 @@ class IndexTests(unittest.TestCase):
             self.assertFalse(full["sample"])
             self.assertEqual(full, assemble.build_index())
             self.fetch.assert_called_once()
-            (self.out / (pin["tag"] + ".json")).write_bytes(b"invalid")
+            self.assertTrue(self.fetch.call_args.args[0].endswith("/app-index.json.gz"))
+            self.assertEqual(base64.b64decode(full["gzip"]), raw)
+            (self.out / (pin["tag"] + ".app-index.json.gz")).write_bytes(b"invalid")
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 assemble.build_index()
 
@@ -52,6 +54,18 @@ class IndexTests(unittest.TestCase):
         with patch.object(assemble, "MAX_CATALOG_BYTES", 4), self.assertRaisesRegex(ValueError, "size limit"):
             assemble.build_index(require_full=True)
         self.assertFalse(list(self.out.iterdir()))
+
+    def test_unpacked_and_cache_limits(self):
+        raw = gzip.compress(b"x" * 5000)
+        pin = {"tag": "catalog-20261222-1", "sha256": hashlib.sha256(raw).hexdigest()}
+        self.fetch.return_value = io.BytesIO(raw)
+        with patch.object(assemble, "read", return_value=json.dumps(pin)):
+            with patch.object(assemble, "MAX_UNPACKED_BYTES", 4999), self.assertRaisesRegex(ValueError, "unpacked"):
+                assemble.build_index()
+            self.assertFalse(list(self.out.iterdir()))
+            (self.out / (pin["tag"] + ".app-index.json.gz")).write_bytes(raw)
+            with patch.object(assemble, "MAX_CATALOG_BYTES", len(raw)-1), self.assertRaisesRegex(ValueError, "size limit"):
+                assemble.build_index()
 
     def test_mismatched_download_is_never_embedded(self):
         self.fetch.return_value = io.BytesIO(b"{}")

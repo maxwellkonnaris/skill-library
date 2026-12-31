@@ -95,6 +95,10 @@ with tempfile.TemporaryDirectory() as root:
   assert.match(await page.locator("#paperRows").innerText(), /\$42/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   await page.locator("#paperRows button").filter({ hasText: "+ Compare" }).click();
+  await tab("compare");
+  assert.match(await page.innerText("#compareBox h2"), /AI Scientist/);
+  assert.equal(JSON.parse(await save("downloadCompare")).length, 1);
+  await tab("papers");
   await page.locator("#paperRows button").filter({ hasText: "Remove from comparison" }).click();
   await page.locator("#paperRows button").filter({ hasText: "Save reference" }).click();
   const saved = JSON.parse(await save("downloadPlan"));
@@ -107,6 +111,27 @@ with tempfile.TemporaryDirectory() as root:
   await page.getByText("Save to bundle", { exact: true }).click();
   assert(await page.isDisabled("#downloadZip"));
   assert.equal(JSON.parse(await save("downloadPlan")).format, "skill-finder/references-v1");
+  if (process.argv.includes("--full")) {
+    await tab("library");
+    await page.fill("#q", "brainstorming");
+    assert.equal(await page.locator("#rows > article h2").first().innerText(), "brainstorming");
+    await page.locator("#rows summary").filter({ hasText: "other matching version" }).first().click();
+    await page.locator("#rows details article h2").first().waitFor();
+    await tab("trends");
+    const repo = (await page.locator("#trendRows .repoLink").first().innerText()).split(" ")[0];
+    await page.fill("#trendQuery", repo);
+    assert((await page.innerText("#trendRows")).includes(repo));
+  }
+  await tab("feed");
+  await page.fill("#interest", "brainstorming, replication");
+  await page.click("#saveInterest");
+  const feed = JSON.parse(await save("saveFeed"));
+  assert.deepEqual(feed.topics, ["brainstorming", "replication"]);
+  if (process.argv.includes("--full")) assert(feed.results[0].skills.length > 0);
+  await page.reload();
+  await page.waitForSelector("#options input", { state: "attached" });
+  await tab("feed");
+  assert.equal(await page.inputValue("#interest"), "brainstorming, replication");
   assert.deepEqual(errors, []);
   console.log("Custom workflow download and restore passed");
 } finally {
